@@ -57,7 +57,10 @@ const spons = () => nice(G.fin.rv.com * .11 + 1e4);
 function ask(ev, ctx) { const [t, b] = EV[ev].t(ctx); mail('ask', t, b, { ev, ctx, must: EV[ev].must, exp: G.day + (EV[ev].exp || 8) }); (G.evd ||= {})[ev] = G.day; }
 const options = m => EV[m.x.ev].o(m.x.ctx).filter(Boolean);
 let LATE = 0; // set while a decision is answering itself
-function answer(id, i) { const m = G.inbox.find(m => m.id === id); if (!m || m.x.res) return; const o = options(m)[i]; if (!o) return; G.delta = {}; LATE = !m.x.must && G.day > m.x.exp ? 1 : 0; const t = o[1](), sg = (STAG[m.x.ev] || [])[i]; if (sg) sty(sg); LATE = 0; const w = styText(G.delta._), b = bumpText(G.delta); m.x.res = [o[0], t, b + (w ? `${b ? '. ' : ''}You look more ${w}` : '')]; if ((EV[m.x.ev].dil || sg) && w) { G.career.dec.unshift([G.day, m.t, o[0], w]); if (G.career.dec.length > 14) G.career.dec.length = 14; } G.delta = null; m.r = 1; checkOwner(); return m.x.res; }
+function answer(id, i) { // everybody notices: see opinion.js
+  const m = G.inbox.find(m => m.id === id); if (!m || m.x.res) return; const o = options(m)[i]; if (!o) return; const n = opNew, club = G.club; act(`${o[0].replace(/: .*/, '')} (${m.t})`, () => answer_(id, i), {}); if (opNew !== n && G.club === club) m.x.op = opNew[2]; return m.x.res;
+}
+function answer_(id, i) { const m = G.inbox.find(m => m.id === id); if (!m || m.x.res) return; const o = options(m)[i]; if (!o) return; G.delta = {}; LATE = !m.x.must && G.day > m.x.exp ? 1 : 0; const t = o[1](), sg = (STAG[m.x.ev] || [])[i]; if (sg) sty(sg); LATE = 0; const w = styText(G.delta._), b = bumpText({ room: G.delta.room || 0 }); m.x.res = [o[0], t, b + (w ? `${b ? '. ' : ''}You look more ${w}` : '')]; if ((EV[m.x.ev].dil || sg) && w) { G.career.dec.unshift([G.day, m.t, o[0], w]); if (G.career.dec.length > 14) G.career.dec.length = 14; } G.delta = null; m.r = 1; checkOwner(); return m.x.res; }
 const openAsks = () => G.inbox.filter(m => m.k === 'ask' && !m.x.res);
 function eventWeek() {
   if (openAsks().filter(m => !/^talk/.test(m.x.ev)).length > 1 || !chance(.62)) return; const c = []; for (const k in EV) { const e = EV[k]; if (!e.w || G.day - ((G.evd || {})[k] ?? -999) < (k === 'want' ? 60 : ['bench', 'newdeal', 'wantaway'].includes(k) ? 24 : e.cd || 110)) continue; const x = e.c(); if (x) c.push([k, x, e.w]); }

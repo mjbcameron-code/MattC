@@ -25,6 +25,7 @@ Open `index.html` in a browser. There is nothing to install and no server. The g
 - **Scenarios**: 43 three-way choices written for this, on top of the older decisions. Nothing has a right answer, and nearly all wait at least 17 months before they can come back. They are fiction and make no claim about real people.
 - **The weekly talk** (Coach): the head coach brings something they want (20 subjects), you accept, compromise or refuse, then ask for something back (12 requests). Goodwill, their ego, your record and your style decide the answer. Set it to every week, every other week, or only when it matters. Ignoring it costs you.
 - **Prices** (Club, Prices): match ticket, beer and food. They move crowds, spending, fans' mood and the media. Starting prices are estimates.
+- **Everything is noticed.** Every decision, conversation and deal moves the owner, head coach, fans and media, by a tenth of a point or by ten. What pleases one often annoys another. Small gestures repeated within a fortnight are worth less each time. The result shows after each action, with arrows beside the meters, and Club, Your style keeps the record. Looking at screens, comparing and shortlisting do not count.
 - **Facilities** (Club, Facilities): scouting, data, medical, training ground, matchday and fans, academy, and the stand.
 - **Contacts** (Market, Contacts): eight invented agencies share every player, and the other directors remember how you treat them. Three phone calls a week.
 
@@ -77,6 +78,7 @@ To rebuild: put the dataset's CSV files in one folder and run `python3 -I tools/
 
 ```
 node test/rules.mjs              # money, transfers, league membership, repeatable seeds
+node test/opinion.mjs            # every decision, conversation and deal moves owner, coach, fans and media
 node test/rivals.mjs Bolton 3    # job moves, races and head to heads over whole seasons
 node test/ui.mjs [folder]        # clicks through every screen on desktop and phone sizes (needs Playwright)
 node test/soak.mjs 4 Bolton      # plays whole seasons in the page, checks save and reload

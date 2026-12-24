@@ -18,7 +18,7 @@ function setupStyle() { // new games, and saves from before any of this existed
   G.career.sty ||= { m: 0, d: 0, c: 0, y: 0, s: 0 }; G.career.dec ||= []; G.media ??= 50; G.ag ||= AGS.map(() => 50); G.agc ||= {}; G.px ||= { t: 100, b: 100, f: 100 }; G.tk ||= { mode: 1, cr: 0, hist: [], calls: 0, last: -99 };
   for (const c of G.clubs) c.dep.fanz ??= parDep(c);
 }
-function styleJob() { G.media = 50; G.px = { t: 100, b: 100, f: 100 }; G.tk.cr = 0; G.tac = null; G.tk.calls = 0; }
+function styleJob() { G.media = 50; G.ops = []; G.opk = {}; G.px = { t: 100, b: 100, f: 100 }; G.tk.cr = 0; G.tac = null; G.tk.calls = 0; }
 
 // ---------- prices and facilities ----------
 const parDep = c => clamp(Math.round((c.rep - 35) / 13), 1, 5), fac = k => me().dep[k] - parDep(me()); // facilities against what a club your size normally has

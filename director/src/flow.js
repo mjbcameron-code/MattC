@@ -31,7 +31,7 @@ function dealsDay() {
   for (const d of G.deals.slice()) { if (d.stage === 'waiting' && d.due <= G.day) { const t = clubReply(d); if (d.stage === 'terms' && !openTerms(d)) mail('deal', `${sur(P(d.pid))} is not interested`, 'His club said yes. He did not.', { pid: d.pid, deal: d.id }); else mail('deal', t, d.log[d.log.length - 1][2], { pid: d.pid, deal: d.id }); } if (d.riv && ['counter', 'terms', 'sign'].includes(d.stage) && inWindow() && chance(.09 * (1 + edge(d.riv, BUY) * .08))) { const p = P(d.pid); if (p.own === d.from) { transfer(p, d.riv, d.rf, { y: 4, w: nwage(p.w * 1.3) }); d.stage = 'dead'; d.log.push([G.day, C(d.riv).s, 'have signed him']); duel(dirOf(d.riv), 0, `${C(d.riv).s} signed ${p.n} while you were haggling`); mail('deal', `${C(d.riv).s} have signed ${sur(p)}`, `You were still haggling. ${dirOf(d.riv) ? dirOf(d.riv).n + ' was' : 'They were'} not.`, { pid: p.id }); } }
     if (!inWindow() && d.type === 'buy' && !['dead', 'done'].includes(d.stage)) { d.stage = 'dead'; d.log.push([G.day, 'League', 'the window has shut']); } }
   for (const b of G.bids) if (b.stage === 'open' && (G.day > b.exp || P(b.pid).own !== G.club)) { b.stage = 'dead'; b.log.push([G.day, C(b.from).s, 'withdraw the bid']); }
-  for (const m of openAsks()) if (!m.x.must && G.day > m.x.exp) { answer(m.id, Math.min(EV[m.x.ev].d ?? 99, options(m).length - 1)); m.x.late = 1; }
+  for (const m of openAsks()) if (!m.x.must && G.day > m.x.exp) { answer(m.id, Math.min(EV[m.x.ev].d ?? 99, options(m).length - 1)); m.x.late = 1; opNew = null; }
   if (G.deals.length > 60) G.deals = G.deals.filter((d, i) => i < 40 || !['dead', 'done'].includes(d.stage)); if (G.bids.length > 60) G.bids.length = 50;
 }
 const mustReply = () => openAsks().find(m => m.x.must);

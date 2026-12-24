@@ -2,7 +2,7 @@
 import { createRequire } from 'node:module'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)('playwright'), N = +(process.argv[2] || 3), club = process.argv[3] || 'Bolton', file = 'file://' + path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'index.html');
 const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 390, height: 844 } }), errs = new Set(); await p.route(/^https?:/, r => r.abort()); p.on('pageerror', e => errs.add(e.stack.slice(0, 400))); p.on('console', m => m.type() === 'error' && !/ERR_FAILED/.test(m.text()) && errs.add(m.text().slice(0, 400)));
-await p.goto(file); await p.waitForSelector('.clubs');
+await p.goto(file); await p.waitForSelector('#wn, .clubs');
 const out = await p.evaluate(async ([N, club]) => {
   const bad = new Set(), tabs = { squad: ['team', 'plan', 'deals', 'kids', 'acad'], market: ['deals', 'find', 'short', 'scouts', 'people'], club: ['owner', 'money', 'build', 'px', 'style', 'career', 'ach'], world: ['table', 'fix', 'cups', 'stats', 'moves', 'news'], coach: [''], desk: [''] }, look = w => { const t = document.body.innerText, m = t.match(/.{0,50}(undefined|NaN|\[object|null).{0,40}/); if (m) bad.add(w + ': ' + m[0]); };
   V.home = 0; newGame(DB.clubs.findIndex(c => c[1] === club), { diff: 1 }); draw(); const log = [], stat = { signed: 0, sold: 0, bids: 0, ms: 0, max: 0, n: 0 }; let ticks = 0;
