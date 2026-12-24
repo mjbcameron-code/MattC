@@ -11,14 +11,26 @@ Open `index.html` in a browser. There is nothing to install and no server. The g
 | Owner | Results against the target you agreed, money, broken promises |
 | Head coach | Signings that suit the style, sales behind their back |
 | Dressing room | Playing time, wages, kept or broken promises |
-| Fans | Results, selling favourites, ticket prices |
+| Fans | Results, selling favourites, ticket, beer and food prices, how you treat them |
+| Media | Results, how you talk to them, how the club behaves. It drags the fans with it |
 
 - **Squad cost ratio.** Wages plus transfer fees spread over contracts, against income and player sale profit. Over the limit on 25 March means points off and an embargo. This is a simplified version of the real rules.
 - **Knowledge.** Ability is shown as a range. Scouts and a better data department narrow it.
 - **Deserved points.** The table compares points won with points the chances deserved, so you can tell bad luck from bad coaching.
 - **The sack.** It happens. Lower-ranked clubs will then ring, up to a point.
 
+## The job, week to week
+
+- **Your style** (Club, Your style): five scales, moved only by what you decide: prudent or ambitious, straight or ruthless, collaborative or controlling, ready-made or youth-minded, private or outspoken. It follows you between jobs and changes prices, interest from players, how coaches and owners treat you, and job offers.
+- **Scenarios**: 43 three-way choices written for this, on top of the older decisions. Nothing has a right answer, and nearly all wait at least 17 months before they can come back. They are fiction and make no claim about real people.
+- **The weekly talk** (Coach): the head coach brings something they want (20 subjects), you accept, compromise or refuse, then ask for something back (12 requests). Goodwill, their ego, your record and your style decide the answer. Set it to every week, every other week, or only when it matters. Ignoring it costs you.
+- **Prices** (Club, Prices): match ticket, beer and food. They move crowds, spending, fans' mood and the media. Starting prices are estimates.
+- **Facilities** (Club, Facilities): scouting, data, medical, training ground, matchday and fans, academy, and the stand.
+- **Contacts** (Market, Contacts): eight invented agencies share every player, and the other directors remember how you treat them. Three phone calls a week.
+
 ## The academy
+
+- **FA Youth Cup**: every English club in the game enters. The top two divisions join at the third round, as in the real competition; dates are approximate, and drawn ties go straight to penalties here. Winning it lifts academy reputation, fans, owner and media, and counts as a trophy.
 
 - **Every summer, every club** brings three or four invented players aged 16 or 17 into its reserves. Their likely ceiling follows the club's level, its academy department and its academy reputation, with enough luck that a small club can find a gem.
 - **Recruitment is yours** (Squad, Academy): choose the area, positions and type. In November your recruiters name the best teenagers, you chase two or three, and other clubs' directors chase them too. They decide on 14 May.
@@ -64,5 +76,5 @@ Not affiliated with Boss 01/02, Championship Manager, Football Chairman, or any 
 - **Legacy score** (Club, Legacy): every season is marked on finish against expectation, owner objectives, promotion, trophies and sales profit, then graded A+ to E. Achievements and challenges add points, sackings take them away, and the chosen difficulty multiplies the total.
 - **Directors' table**: all 92 clubs in the top four divisions, marked by the same finish, promotion and trophy formula.
 - **The other directors** (`src/rivals.js`): 92 of them, marked by the same formula, and the points follow the person. They bid against you, go for your coach, get linked with jobs, move, and apply for the same vacancies as you. One is your rival each season. Skills (recruitment, buying, selling, youth, people, planning) are compared with what is normal for the club's size, and the difference decides how well they do each part of the job.
-- **42 achievements** and **8 challenges** (`src/success.js`). A middling test bot wins about 40% of the easy challenges and none of the hardest, which have not been shown to be winnable yet.
+- **45 achievements** and **8 challenges** (`src/success.js`). A middling test bot wins about 40% of the easy challenges and none of the hardest, which have not been shown to be winnable yet.
 - **Saves**: automatic on every Continue, three slots, and export to a file. Saves, best careers and an imported pack stay in the browser. An imported pack is the default from then on.

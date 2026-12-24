@@ -46,6 +46,7 @@ const DEPTS = {
   data: { n: 'Data', d: 'Tighter ability estimates and truer price guidance' },
   medical: { n: 'Medical', d: 'Fewer injuries and quicker returns' },
   training: { n: 'Training ground', d: 'Faster development for everyone under 24' },
+  fanz: { n: 'Matchday and fans', d: 'Better bars, food and concourses: fans spend more, stay happier and put up with higher prices' },
   academy: { n: 'Academy', d: 'Better youngsters every summer, a stronger academy reputation and better under-18s' },
 };
 const ROLES = ['Prospect', 'Rotation', 'Starter', 'Star player'];

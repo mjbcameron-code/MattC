@@ -1,9 +1,9 @@
 // Three ways to play, used to check that the game is hard but fair.
 const idx = n => DB.clubs.findIndex(c => c[1] === n);
 const BOT = {
-  passive: { ev: m => m.x.ev === 'budget' ? Math.min(1, options(m).length - 1) : options(m).length - 1, day() {} }, // ignores everything
+  passive: { ev: m => EV[m.x.ev].dil || /^talk/.test(m.x.ev) ? Math.min(EV[m.x.ev].d ?? 0, options(m).length - 1) : m.x.ev === 'budget' ? Math.min(1, options(m).length - 1) : options(m).length - 1, day() {} }, // ignores everything
   random: { ev: m => Math.floor(rnd() * options(m).length), day() {} },
-  sensible: { ev: m => ({ budget: options(m).length > 2 ? 1 : 0, ultimatum: 1, meddle: 1, want: inWindow() && windowEnd() - G.day > 14 ? 0 : 1, vote: 1, bench: 1, newdeal: 0, wantaway: 0, bank: 0, dinner: 0, poach: 0, surgery: 0, split: 1, tickets: 1, coachmoan: 0, agent: 0 }[m.x.ev] ?? 0),
+  sensible: { ev: m => m.x.ev === 'talk' ? (rnd() < .35 ? 0 : 1) : EV[m.x.ev].dil ? Math.floor(rnd() * 3) : ({ budget: options(m).length > 2 ? 1 : 0, ultimatum: 1, meddle: 1, want: inWindow() && windowEnd() - G.day > 14 ? 0 : 1, vote: 1, bench: 1, newdeal: 0, wantaway: 0, bank: 0, dinner: 0, poach: 0, surgery: 0, split: 1, tickets: 1, coachmoan: 0, agent: 0 }[m.x.ev] ?? 0),
     day() {
       const c = me();
       for (const s of G.scouts) if (!s.job) { const n = needs()[G.scouts.indexOf(s) % 3]; s.job = { t: 'b', pos: n.s, age: 28, fee: Math.max(3e5, G.fin.bud * .7), reg: 'any', next: G.day + 6 }; }

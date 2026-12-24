@@ -5,7 +5,7 @@ const rankOf = s => { let i = 0; while (RANKS[i + 1] && s >= RANKS[i + 1][0]) i+
 const GRADES = [[120, 'A+'], [80, 'A'], [50, 'B'], [25, 'C'], [5, 'D'], [-1e9, 'E']], grade = p => GRADES.find(g => p >= g[0])[1];
 const DMULT = [.8, 1, 1.25], APTS = { b: 10, s: 25, g: 60 }, CPTS = [0, 60, 120, 200];
 const placePts = (exp, pos) => (exp - pos) * (pos <= exp ? 5 : 3);
-const cupPts = (n, t) => ({ 'Champions League': 200, 'Europa League': 100, 'Conference League': 70, 'FA Cup': 80, 'League Cup': 50 }[n] ?? (t === 1 ? 150 : 50));
+const cupPts = (n, t) => ({ 'Champions League': 200, 'Europa League': 100, 'Conference League': 70, 'FA Cup': 80, 'League Cup': 50, 'FA Youth Cup': 40 }[n] ?? (t === 1 ? 150 : 50));
 function scoreSeason(s) { // the lines that make up one season's points
   const pt = s.part ?? 1, r = [[pt < .95 ? 'Part of a season in the job' : 'A full season in the job', Math.round(10 * pt)]], gap = s.exp - s.pos; r.push([gap > 0 ? `${gap} ${gap > 1 ? 'places' : 'place'} better than expected` : gap < 0 ? `${-gap} ${gap < -1 ? 'places' : 'place'} worse than expected` : 'Finished where expected', Math.round(placePts(s.exp, s.pos) * pt)]);
   const met = (s.obj || []).slice(1).filter(o => o[1] >= .95).length; if (met) r.push([`${met} owner ${met > 1 ? 'objectives' : 'objective'} met`, met * 8]);
@@ -49,6 +49,9 @@ const ACH = [
   ['trader', 'The market', 's', 'Talent business', 'Make profit on sales worth a quarter of a season\'s income', () => [Math.round(best_(s => s.rev ? s.prof / s.rev * 100 : 0)), 25]],
   ['kid', 'The market', 's', 'One of our own', 'Give an academy graduate 25 league and cup starts in a season', () => [Math.max(0, ...mine_().filter(p => p.gen && p.hg === G.club).map(p => p.st[4])), 25]],
   ['kidsale', 'The market', 'g', 'The pathway pays', 'Sell an academy graduate for £10m or more', () => yes(kn_('kidsale') >= 1e7)],
+  ['ycup', 'The academy', 'g', 'The one that matters', 'Win the FA Youth Cup', () => yes(kn_('ycup'))],
+  ['name', 'People', 's', 'Known for something', 'Build a style strong enough that everybody knows it', () => [Math.floor(Math.max(...Object.keys(AX).map(k => Math.abs(ax(k))))), 60]],
+  ['ally', 'People', 'b', 'Good to have in your phone', 'Have three other directors as friends', () => [G.rv.filter(r => dRel(r) > 62).length, 3]],
   ['u18', 'The academy', 's', 'Class of', 'Win an under-18 division', () => yes(kn_('u18'))],
   ['acrep', 'The academy', 'g', 'Everybody wants to come here', 'Raise an academy\'s reputation 15 points above where you found it', () => [Math.max(0, Math.floor(me().ar - (G.ac.d0 && G.ac.d0[0] === G.club ? G.ac.d0[1] : me().ar))), 15]],
   ['kidwon', 'The academy', 'b', 'Good with parents', 'Win five teenagers from other academies', () => [kn_('kidwon'), 5]],
@@ -58,7 +61,7 @@ const ACH = [
   ['stand', 'The club', 'b', 'Built to last', 'Open a new stand', () => yes(kn_('stand'))],
   ['dept', 'The club', 's', 'Best in class', 'Take a department to level five', () => yes(kn_('dept'))],
   ['word', 'People', 's', 'A person of their word', 'Keep ten promises', () => [kn_('kept'), 10]],
-  ['four', 'People', 's', 'Everybody\'s friend', 'Have the owner, coach, players and fans all at 75 or more', () => [Math.max(0, Math.floor(Math.min(G.trust, coach() ? coach().rel : 0, G.room, G.fans))), 75]],
+  ['four', 'People', 's', 'Everybody\'s friend', 'Have the owner, coach, players, fans and media all at 70 or more', () => [Math.max(0, Math.floor(Math.min(G.media, G.trust, coach() ? coach().rel : 0, G.room, G.fans))), 70]],
   ['coach3', 'People', 's', 'Stability', 'Keep a head coach you hired for three years', () => [Math.max(0, ...[coach()].filter(k => k && k.mine === G.club).map(k => Math.floor((G.day - k.since) / 365.25))), 3]],
   ['comeback', 'People', 'g', 'Told you so', 'Get sacked, then beat expectation at your next club', () => yes(G.career.seasons.some(s => s.after && s.pos < s.exp))],
   ['ten', 'People', 'g', 'Part of the furniture', 'Complete ten seasons in one career', () => [G.career.seasons.length, 10]],
@@ -94,7 +97,7 @@ function chSetup(b) { // called when the owner sets the budget
 
 // ---------- every other director in the country, marked the same way as you ----------
 function dirSeason(mv) { // runs at the end of a season, before the squads turn over
-  const mvd = {}; for (const [c, , d] of mv) mvd[c] = d; const D = G.dirs ||= { tot: {}, me: 0, last: [] }; if (!G.par) return; const won = {}; for (const c of [...G.cups, ...G.euro]) if (c.winner !== undefined) (won[c.winner] ||= []).push(c.n);
+  const mvd = {}; for (const [c, , d] of mv) mvd[c] = d; const D = G.dirs ||= { tot: {}, me: 0, last: [] }; if (!G.par) return; const won = {}; for (const c of [...G.cups, ...G.euro, { n: YCN, winner: G.yc.win }]) if (c.winner !== undefined) (won[c.winner] ||= []).push(c.n);
   D.last = []; for (const l of G.leagues) if (l.country === 'England' && l.tier < 5) l.last.forEach((c, i) => { if (!G.par[c]) return; const v0 = 10 + placePts(G.par[c], i + 1) + (mvd[c] || 0) * 40 + sum([...(i ? [] : [l.n]), ...(won[c] || [])].map(n => cupPts(n, l.tier))) + (G.ac.pts[c] || 0); const r = dirOf(c), v = c === G.club ? Math.round(v0 * served(G.jobStart)) : r ? Math.round(v0 * served(r.since)) : v0; D.last.push([c, v, G.par[c], i + 1, l.tier, r ? r.id : -1]); if (c === G.club) D.me += v; else if (r) { r.pts += v; r.ls = v; r.ss++; } });
   D.last.sort((a, b) => b[1] - a[1]); D.at = D.last.findIndex(x => x[0] === G.club) + 1; D.n = (D.n || 0) + 1;
 }

@@ -24,13 +24,14 @@ function strength(ci, t) {
   for (const [p, s] of t.xi) { const e = eff(p, s, t.st); a += e * WA[s]; wa += WA[s]; d += e * WD_[s]; wd += WD_[s]; }
   a = wa ? a / wa : 20; d = wd ? d / wd : 20; const miss = 11 - t.xi.length;
   let x = k ? clamp((k.q - (a + d) / 2) * .1, -2.2, 2.2) : 0;
-  if (ci === G.club) x += (G.room - 60) * .03 + (k && k.interim ? -.4 : 0) + (k ? (k.rel - 60) * .008 : 0) - G.diff * .2;
+  if (ci === G.club) x += (G.room - 60) * .03 + (k && k.interim ? -.4 : 0) + (k ? (k.rel - 60) * .008 : 0) - G.diff * .2 + (tacOn('data') ? .25 : 0);
   return [a + x - miss * 5, d + x - miss * 5];
 }
 function sim(h, a, o = {}) {
   const th = pickXI(h), ta = pickXI(a), [ah, dh] = strength(h, th), [aa, da] = strength(a, ta);
   const ha = o.neutral ? 1 : 1.11 + (h === G.club ? (G.fans - 55) * .0012 : 0), base = 1.31;
-  const lh = clamp(base * Math.exp(.062 * (ah - da)) * ha, .15, 5.5), la = clamp(base * Math.exp(.062 * (aa - dh)) / ha, .12, 5.5);
+  const tac = h === G.club || a === G.club ? tacOn('bold') ? 1.06 : tacOn('tight') ? .93 : 1 : 1;
+  const lh = clamp(tac * base * Math.exp(.062 * (ah - da)) * ha, .15, 5.5), la = clamp(tac * base * Math.exp(.062 * (aa - dh)) / ha, .12, 5.5);
   const xh = Math.max(.05, lh * clamp(gauss(1, .22), .35, 1.9)), xa = Math.max(.05, la * clamp(gauss(1, .22), .35, 1.9));
   let hg = pois(xh), ag = pois(xa), pens = 0, et = 0, win = hg > ag ? h : ag > hg ? a : -1;
   if (o.ko && win < 0) { et = 1; hg += pois(lh / 3); ag += pois(la / 3); win = hg > ag ? h : ag > hg ? a : -1; if (win < 0) { pens = 1; win = chance(.5) ? h : a; } }
@@ -39,7 +40,7 @@ function sim(h, a, o = {}) {
   if (h === G.club || a === G.club) { r.att = o.neutral ? 74000 : gate(h); r.ev.sort((x, y) => x[0] - y[0]); mineAfter(r, o); }
   return r;
 }
-function gate(h) { const c = C(h); return Math.round(Math.min(c.cap * .995, c.att * (h === G.club ? .8 + G.fans / 290 : 1) * (.95 + rnd() * .09))); }
+function gate(h) { const c = C(h); return Math.round(Math.min(c.cap * .995, c.att * (h === G.club ? (.8 + G.fans / 290) * pxCrowd() : 1) * (.95 + rnd() * .09))); }
 function perf(ci, t, gf, ga, r, side, o) { // goals, ratings, tiredness, knocks
   const det = r.h === G.club || r.a === G.club, xi = t.xi, played = xi.map(x => x[0]), subs = t.bench.slice(0, 3 + (hash(G.day, ci) > .5 ? 1 : 0));
   const m = new Map(); for (const p of played) m.set(p, [0, 0]); for (const p of subs) m.set(p, [0, 0]);

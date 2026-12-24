@@ -37,13 +37,13 @@ function rumour(t) { (G.rum ||= []).unshift([G.day, t]); if (G.rum.length > 25) 
 
 // ---------- head to head ----------
 function duel(r, won, what, pid) { // one of you got one over on the other
-  if (!r) return; if (won) r.l++; else r.w++; const s = G.duels ||= [0, 0]; s[won ? 0 : 1]++; G.h2h.unshift([G.day, r.id, won ? 1 : 0, what]); if (G.h2h.length > 60) G.h2h.length = 60; if (won) mark('h2h'); G.career.rep = clamp(G.career.rep + (won ? .25 : -.15), 20, 99);
+  if (!r) return; dBump(r, won ? -2.5 : .5); if (won) r.l++; else r.w++; const s = G.duels ||= [0, 0]; s[won ? 0 : 1]++; G.h2h.unshift([G.day, r.id, won ? 1 : 0, what]); if (G.h2h.length > 60) G.h2h.length = 60; if (won) mark('h2h'); G.career.rep = clamp(G.career.rep + (won ? .25 : -.15), 20, 99);
 }
 const wantedBy = p => (G.rb || []).filter(x => x[0] === p.id).map(x => x[1]);
 function signedOver(p, d) { const cs = new Set(wantedBy(p)); if (d.riv !== undefined) cs.add(d.riv); for (const c of cs) duel(dirOf(c), 1, `You signed ${p.n} ahead of ${C(c).s}`); p.rb = 0; if (G.rb) G.rb = G.rb.filter(x => x[0] !== p.id); }
 function soldTo(p, ci, fee) { const r = dirOf(ci), k = fee / Math.max(1, value(p)); if (r && k > 1.35) duel(r, 1, `You got ${money(fee)} out of ${C(ci).s} for ${p.n}`); else if (r && k < .8 && !p.tl) duel(r, 0, `${C(ci).s} got ${p.n} cheaply, for ${money(fee)}`); }
 function battle() { // a rival goes for somebody you need
-  if (!inWindow() || windowEnd() - G.day < 8 || (G.rb || []).length > 2 || !chance(.4)) return; const cs = lg(me()).clubs.filter(c => dirOf(c) && C(c).bud > 5e4), nem = G.nem && R(G.nem.r).c; if (!cs.length) return;
+  if (!inWindow() || windowEnd() - G.day < 8 || (G.rb || []).length > 2 || !chance(.4)) return; const cs = lg(me()).clubs.filter(c => dirOf(c) && C(c).bud > 5e4 && !(dirOf(c).off > G.day) && dRel(dirOf(c)) < 74), nem = G.nem && R(G.nem.r).c; if (!cs.length) return;
   const ci = cs.includes(nem) && chance(.45) ? nem : pick(cs), n = needs()[0], l = suggest(n.s, 5).map(x => x[0]).filter(p => p.own >= 0 && p.own !== ci && !p.rb && value(p) < C(ci).bud * 1.2 && interest(p, ci, 2) > 45); if (!l.length) return; const p = pick(l), pr = nice(value(p) * 1.15);
   p.rb = 1; (G.rb ||= []).push([p.id, ci, G.day + ri(6, 8), pr, p.own]); mail('deal', `${dirOf(ci).n} is moving for ${sur(p)}`, `${C(ci).s} are close to a deal with ${C(p.own).s}. He plays where you are thinnest, ${POSN[n.s].toLowerCase()}, and your staff think you could afford him. You have about a week to get there first.`, { pid: p.id });
 }
@@ -65,7 +65,7 @@ function openVac(ci, quiet) {
 const served = since => clamp((G.day - 35 - Math.max(since, G.day - 330)) / 295, .05, 1); // the share of a season you were in the job, called at the end of June
 const fancy = (r, ci) => r.q * .4 + r.ls * .35 + (r.eye === ci ? 30 : 0) + hash(r.id, ci + G.season) * 25; // how much a club likes the look of somebody
 const canApply = v => { const c = C(v.c); return c.rep < G.career.rep + 9 && c.rep > me().rep - 12; };
-const myOdds = v => { const c = C(v.c), at = liveDirs().findIndex(x => x.c === G.club); return clamp(.42 + (G.career.rep - c.rep) * .035 + (at < 10 ? .18 : at < 30 ? .08 : at > 65 ? -.12 : 0) + (v.me === 2 ? .3 : 0), .06, .9); };
+const myOdds = v => { const c = C(v.c), at = liveDirs().findIndex(x => x.c === G.club); return clamp(.42 + (G.career.rep - c.rep) * .035 + (at < 10 ? .18 : at < 30 ? .08 : at > 65 ? -.12 : 0) + styFit(ownerOf(c)) * .15 + (v.me === 2 ? .3 : 0), .06, .9); };
 function applyFor(ci) { const v = G.vac.find(v => v.c === ci); if (!v || v.me || !canApply(v)) return 'They would not take your call.'; v.me = 1; v.end = Math.max(v.end, G.day + 4); bump({ trust: -5 }); rumour(`${me().s}'s director has been linked with ${C(ci).s}.`); return ''; }
 function appoint(ci, rid) {
   const c = C(ci), r = rid >= 0 ? R(rid) : R(mkRival(invented(), -1)), was = r.c; G.vac = G.vac.filter(v => v.c !== ci); if (was >= 0) { C(was).dr = -1; } r.last = was; r.rp = c.rep; r.c = ci; r.since = G.day; r.eye = undefined; c.dr = r.id; rate(r); move(r, `Joined ${c.s}${was >= 0 ? ' from ' + C(was).s : ''}`);

@@ -2,15 +2,15 @@
 // ---------- owner, head coach, dressing room, fans: managing up, down and sideways ----------
 function mail(k, t, b, x) { G.inbox.unshift({ id: G.msgId++, d: G.day, k, t, b, x: x || {}, r: 0 }); if (G.inbox.length > 160) G.inbox.length = 160; G.halt = 1; }
 function news(t, b) { G.news.unshift([G.day, t, b || '']); if (G.news.length > 140) G.news.length = 140; }
-const METERS = { trust: 'Owner', coach: 'Head coach', room: 'Dressing room', fans: 'Fans' };
+const METERS = { trust: 'Owner', coach: 'Head coach', room: 'Dressing room', fans: 'Fans', media: 'Media' };
 function bump(o) {
-  for (const k in o) { let v = o[k]; if (!v) continue; if (k === 'trust') { if (v < 0) v = v / OWNERS[G.owner].pat * (1 + G.diff * .15); else if (G.trust > 50) v *= 1 - (G.trust - 50) / 70; const a = G.trust; G.trust = clamp(G.trust + v, 0, 100); v = G.trust - a; } else if (k === 'coach') { const c = coach(); if (c) c.rel = clamp(c.rel + v, 0, 100); } else if (k === 'room') { for (const p of squad(G.club)) p.mor = clamp(p.mor + v, 0, 100); G.room = clamp(G.room + v, 0, 100); } else G[k] = clamp(G[k] + v, 0, 100); if (G.delta) G.delta[k] = (G.delta[k] || 0) + v; }
+  for (const k in o) { let v = o[k]; if (!v) continue; if (k === 'trust') { if (v < 0) v = v / OWNERS[G.owner].pat * (1 + G.diff * .15); else if (G.trust > 50) v *= 1 - (G.trust - 50) / 70; const a = G.trust; G.trust = clamp(G.trust + v, 0, 100); v = G.trust - a; } else if (k === 'coach') { const c = coach(); if (c) { if (v > 0 && c.rel > 50) v *= Math.max(.08, (100 - c.rel) / 50); c.rel = clamp(c.rel + v, 0, 100); } } else if (k === 'room') { if (v > 0 && G.room > 55) v *= (100 - G.room) / 45; for (const p of squad(G.club)) p.mor = clamp(p.mor + v, 0, 100); G.room = clamp(G.room + v, 0, 100); } else { if (v > 0 && G[k] > 52) v *= (100 - G[k]) / 48; if (k === 'media') v *= 1 + Math.max(0, ax('s')) * .004; G[k] = clamp((G[k] ?? 50) + v, 0, 100); } if (G.delta) G.delta[k] = (G.delta[k] || 0) + v; }
 }
-function bumpText(d) { return Object.entries(d).filter(([, v]) => Math.abs(v) >= .5).map(([k, v]) => `${METERS[k]} ${v > 0 ? '+' : '−'}${Math.abs(Math.round(v)) || 1}`).join(', '); }
+function bumpText(d) { return Object.entries(d).filter(([k, v]) => METERS[k] && Math.abs(v) >= .5).map(([k, v]) => `${METERS[k]} ${v > 0 ? '+' : '−'}${Math.abs(Math.round(v)) || 1}`).join(', '); }
 
 // ---------- promises ----------
 function promise(o) { G.promises.push({ id: G.msgId++, d: G.day, st: 0, ...o }); }
-function endPromise(q, ok) { q.st = ok ? 1 : -1; mark(ok ? 'kept' : 'broken'); const w = q.to === 'player' ? 0 : q.v || 8; if (q.to === 'player') { const p = P(q.pid); if (p.own === G.club) { p.mor = clamp(p.mor + (ok ? 10 : -24), 0, 100); if (!ok) { p.want = 1; bump({ room: -2 }); } } } else bump({ [{ owner: 'trust', coach: 'coach', fans: 'fans' }[q.to]]: ok ? w * .7 : -w * 1.3 }); mail('promise', ok ? 'Promise kept' : 'Promise broken', `${q.txt} ${ok ? 'You said it, you did it, and it was noticed.' : 'You gave your word and it did not happen. People remember.'}`, q.pid ? { pid: q.pid } : 0); }
+function endPromise(q, ok) { q.st = ok ? 1 : -1; sty({ d: ok ? -3 : 5 }); mark(ok ? 'kept' : 'broken'); const w = q.to === 'player' ? 0 : q.v || 8; if (q.to === 'player') { const p = P(q.pid); if (p.own === G.club) { p.mor = clamp(p.mor + (ok ? 10 : -24), 0, 100); if (!ok) { p.want = 1; bump({ room: -2 }); } } } else bump({ [{ owner: 'trust', coach: 'coach', fans: 'fans' }[q.to]]: ok ? w * .7 : -w * 1.3 }); mail('promise', ok ? 'Promise kept' : 'Promise broken', `${q.txt} ${ok ? 'You said it, you did it, and it was noticed.' : 'You gave your word and it did not happen. People remember.'}`, q.pid ? { pid: q.pid } : 0); }
 function settle(ev, p, amt) { for (const q of G.promises) { if (q.st) continue; if (ev === 'sign' && q.k === 'sign' && posFit(p, q.pos) >= .86 && p.ab >= me().lvl - 3) endPromise(q, 1); if (ev === 'sell' && q.k === 'nosell' && q.pid === p.id) endPromise(q, 0); if (ev === 'sell' && q.k === 'raise') { q.got = (q.got || 0) + amt; if (q.got >= q.amt) endPromise(q, 1); } } }
 function duePromises() {
   for (const q of G.promises) if (!q.st && G.day >= q.due) {
@@ -43,11 +43,11 @@ function mineAfter(r, o) {
   const h = r.h === G.club, gf = h ? r.hg : r.ag, ga = h ? r.ag : r.hg, opp = h ? r.a : r.h, e = ptsExp(h ? r.lh : r.la, h ? r.la : r.lh), pts = gf > ga ? 3 : gf === ga ? 1 : 0, eu = G.euro.find(x => x.n === r.comp);
   r.rn = o.rn; G.last = r; G.show = 'match'; G.halt = 1; const x = ptsExp(h ? r.xh : r.xa, h ? r.xa : r.xh);
   G.mine.push({ d: G.day, comp: r.comp, rn: o.rn, h: r.h, a: r.a, hg: r.hg, ag: r.ag, w: r.win, pens: r.pens, xf: h ? r.xh : r.xa, xa: h ? r.xa : r.xh, pts, xp: x, e, lg: o.lg ? 1 : 0, eu: eu ? 1 : 0, e_: 0 }); G.mine[G.mine.length - 1].e = e; matchDone(G.mine[G.mine.length - 1]); if (eu || /Play-off/.test(r.comp)) G.mine[G.mine.length - 1].e2 = 1;
-  if (h || o.neutral) { const t = TIER[lg(me()).tier], inc = (o.neutral ? 30000 : r.att) * (t.yield + (lg(me()).tier === 1 ? (me().rep - 80) * 1.2 : 0)) * G.infl * (o.lg ? 1 : .8); post('Gate receipts', inc); if (!o.lg && !eu) G.fin.cup += inc; }
+  if (h || o.neutral) { const t = TIER[lg(me()).tier], inc = (o.neutral ? 30000 : r.att) * (t.yield + (lg(me()).tier === 1 ? (me().rep - 80) * 1.2 : 0)) * G.infl * (o.lg ? 1 : .8) * (h && !o.neutral ? pxSpend() : 1); post('Gate receipts', inc); if (!o.lg && !eu) G.fin.cup += inc; }
   if (eu) { const b = UEFA[eu.id][1] * pts / 3; if (b) { post('UEFA prize money', b); G.fin.euro += b; } }
   if (!G.obj) setObjective(0);
   const k = coach(); let t = (pts - e) * .75; if (o.lg && lg(me()).tab[G.club][0] > 4) t += clamp((G.obj.pos - posOf(G.club)) * .13, -1, .55); if (o.lg && G.obj.pos <= lg(me()).clubs.length - 3 && lg(me()).tab[G.club][0] > 9 && posOf(G.club) > lg(me()).clubs.length - [0, 3, 3, 4, 2, 0][lg(me()).tier]) t -= .7; if (!o.lg) t = o.ko ? (r.win === G.club ? 1 : -.8) * (C(opp).rep < me().rep - 6 && r.win !== G.club ? 2.4 : 1) : t * .6;
-  bump({ trust: t * .95, fans: (pts - e) * 1.05 + (gf - ga > 2 ? .8 : gf - ga < -2 ? -1.6 : 0) }); if (k) { k.back = clamp(k.back + (pts - e) * 2.2, 0, 100); }
+  bump({ trust: t * .95, fans: (pts - e) * 1.05 + (gf - ga > 2 ? .8 : gf - ga < -2 ? -1.6 : 0), media: (pts - e) * .8 }); if (k) { k.back = clamp(k.back + (pts - e) * 2.2, 0, 100); }
   for (const p of squad(G.club)) p.mor = clamp(p.mor + (pts - 1.3) * .9, 0, 100); if (r.win === G.club && !o.lg && !eu && o.ko) { const c = G.cups.find(c => c.n === r.comp); if (c) { const s = c.sched.length - c.hist.length; G.cupBest = Math.max(G.cupBest, { 5: 1, 4: 2, 3: 3, 2: 4, 1: 5 }[s] || 0); } }
   if (G.over) return; for (const p of squad(G.club)) if (p.adds && p.st[0] >= 25 && !p.addp) { p.addp = 1; post('Add-ons', -p.adds[0]); G.fin.bud -= p.adds[0]; p.bk += p.adds[0]; mail('money', `Add-ons triggered for ${sur(p)}`, `He has reached 25 appearances, so ${money(p.adds[0])} is due to ${C(p.adds[1]).s}. It comes out of your transfer budget.`, { pid: p.id }); p.adds = undefined; }
   checkOwner();
@@ -65,23 +65,23 @@ function mood(p) { // where his morale is heading, and why
   const k = coach(), why = []; let t = 60 + (k ? (k.man - 11) * .7 : -4) + (G.form5 || 0); const lt = lg(me()).tab[G.club][0], pl = G.mine.length;
   if (pl > 5 && !(p.inj > G.day) && p.c === G.club) { const share = p.st[4] / pl, want = [0, .18, .5, .72][promised(p) ?? 1] || 0, gap = want - share; if (gap > .12) { t -= gap * 62 * (age(p) < 21 ? .6 : 1); why.push('not playing as much as he was told he would'); } else if (share > .6) { t += 6; why.push('playing regularly'); } }
   const fair = mktWage(p.ab, lg(me()).tier, age(p)); if (p.w < fair * .62 && p.ab > me().lvl - 3) { t -= 9; why.push('underpaid next to the market'); } if (yrsLeft(p) < 1 && p.ab > me().lvl - 3 && p.own === G.club) { t -= 5; why.push('contract running down'); }
-  if (trait(p, 1) > 14 && p.ab > me().lvl + 5) { t -= 7; why.push('thinks he should be at a bigger club'); } if (p.want) { t -= 10; why.push('wants to leave'); } if (p.settle > G.day) { t -= 5; why.push('still settling in'); } return [clamp(t, 5, 95), why];
+  if (trait(p, 1) > 14 && p.ab > me().lvl + 5) { t -= 7; why.push('thinks he should be at a bigger club'); } if (p.want) { t -= 10; why.push('wants to leave'); } if (p.settle > G.day) { t -= 5; why.push('still settling in'); } t += clamp(fac('training'), -2, 3) * 1.2; return [clamp(t, 5, 95), why];
 }
 function weekly() {
   checkAch(); playU18();
   const c = me(), k = coach(), sq = squad(G.club), last5 = G.mine.slice(-5); G.form5 = last5.length ? (sum(last5.map(m => m.pts)) - sum(last5.map(m => m.e))) * 1.3 : 0;
   const wb = wages(G.club) + coachWage(k || { q: 45 }); post('Wages', -wb * 1); for (const p of sq) { const [t] = mood(p); p.mor += (t - p.mor) * .16; if (p.cv) p.cv *= .955; if (p.form > 1.2 && p.cv < 0) p.cv += .6; }
   const top = sq.slice().sort((a, b) => b.ab - a.ab).slice(0, 20); G.room += (avg(top.map(p => p.mor)) - G.room) * .3; if (sq.filter(p => age(p) > 20).length > 28) G.room -= .5;
-  G.fans += (54 + clamp((c.lvl - c.lvl0) * 2, -8, 8) - G.fans) * .025; if (k) { k.rel += (55 - k.rel) * .02; if (k.rel < 14 && chance(.18)) { mail('coach', `${k.n} resigns`, '"I was told I would be backed. I was not." He says rather more than that on the way to his car.'); bump({ trust: -7, fans: -5 }); interim(); } }
+  G.fans += (52 + pxFans() + (G.media - 50) * .1 + clamp((c.lvl - c.lvl0) * 2, -8, 8) - G.fans) * .025; if (k) { k.rel += (49 - k.rel) * .045; if (k.rel < 14 && chance(.18)) { mail('coach', `${k.n} resigns`, '"I was told I would be backed. I was not." He says rather more than that on the way to his car.'); bump({ trust: -7, fans: -5 }); interim(); } }
   if (G.room < 32 && chance(.25)) mail('room', 'The dressing room has turned', 'Results, wages, promises: pick your reason. Players are talking about you in the past tense. Performances will suffer until this is fixed.');
   if (G.fans < 22) { bump({ trust: -1.6 }); if (!G.used.prot) { G.used.prot = 1; ask('protest', {}); } }
   if (G.fin.cash < 0) { const lim = -G.fin.proj * .06; if (G.fin.cash < lim && !G.used.bank) { G.used.bank = 1; ask('bank', {}); } bump({ trust: -.5 }); }
-  c.lvl = lvl(c.id); scoutWeek(); aiCoaches(); if (!G.over && G.mine.length + (inWindow() ? 1 : 0)) eventWeek();
+  c.lvl = lvl(c.id); scoutWeek(); aiCoaches(); if (!G.over) styleWeek(); if (!G.over && G.mine.length + (inWindow() ? 1 : 0)) eventWeek();
 }
 function interim() { const c = me(), k = coach(); if (k) { k.c = -1; k.out = G.day; } const n = mkCoach(genName(natIdx('England')), k ? k.style : c.style, clamp(c.lvl - 4 + rnd() * 5, 30, 90), G.club); n.interim = 1; n.form = k ? k.form : n.form; c.coach = n.id; n.rel = 65; n.since = G.day; }
 function sackCost(k = coach()) { return k.interim ? 0 : nice(coachWage(k) * 52 * Math.max(.4, k.ce - G.season - .5) * .7); }
 function sackCoach() {
-  const k = coach(), cost = sackCost(k); post('Coach pay-offs', -cost); G.csack = (G.csack || 0) + 1; const poor = k.back < 45; bump({ trust: (poor ? [7, 2, -6, -12][Math.min(3, G.csack - 1)] : -9), fans: poor ? 4 : -8, room: poor ? 1 : -5 }); news(`${me().s} part company with ${k.n}`, `The club thanked him for his efforts.${G.csack > 1 ? ' The next one will be judged on you, not on him.' : ''}`); interim();
+  const k = coach(), cost = sackCost(k); post('Coach pay-offs', -cost); G.csack = (G.csack || 0) + 1; const poor = k.back < 45; sty({ d: 4, c: 3 }); bump({ trust: (poor ? [7, 2, -6, -12][Math.min(3, G.csack - 1)] : -9), fans: poor ? 4 : -8, room: poor ? 1 : -5 }); news(`${me().s} part company with ${k.n}`, `The club thanked him for his efforts.${G.csack > 1 ? ' The next one will be judged on you, not on him.' : ''}`); interim();
 }
 function coachList() { // who would come, and what you can tell about them
   const c = me(), ok = k => k.c !== G.club && !k.interim && k.n && Math.abs(k.q - c.lvl) < 14 && k.q < c.rep * .55 + c.lvl * .5 + 3; const free = G.coaches.filter(k => k.c < 0 && ok(k)).sort((a, b) => b.q - a.q).slice(0, 7), job = G.coaches.filter(k => k.c >= 0 && isEng(C(k.c)) && ok(k) && C(k.c).rep < c.rep - 4).sort((a, b) => b.q - a.q).slice(0, 5);
@@ -97,7 +97,7 @@ function monthly() {
   const c = me(), t = TIER[lg(c).tier], rv = G.fin.rv; post('Broadcast income', rv.tv / 12); post('Commercial income', rv.com / 12); post('Owner funding', G.fin.fund / 12); post('Running costs', -(rv.all * t.ops + deptRun(c)) / 12); post('Academy recruitment', -acCost() / 12); develop();
   if (G.proj && G.day >= G.proj.due) { const j = G.proj; G.proj = null; mark(j.k === 'stand' ? 'stand' : c.dep[j.k] >= 4 ? 'dept' : 'built'); if (j.k === 'stand') { c.cap += j.seats; c.att = Math.min(c.cap, Math.round(c.att + j.seats * .75)); G.fin.rv = revenue(c, G.obj ? G.obj.pos : 10); mail('club', 'The new stand is open', `${j.seats.toLocaleString('en-GB')} more seats. The first week is a sell-out. The other weeks are up to you.`); bump({ fans: 5 }); } else { c.dep[j.k] = Math.min(5, c.dep[j.k] + 1); if (j.k === 'scouting') hireScouts(); mail('club', `${DEPTS[j.k].n} upgraded`, `Now level ${c.dep[j.k]} of 5. ${DEPTS[j.k].d}.`); } }
 }
-const deptRun = c => sum(Object.keys(DEPTS).map(k => [0, 0, .004, .009, .016, .026][c.dep[k]])) * G.fin.rv.all * .5;
+const deptRun = c => sum(Object.keys(DEPTS).filter(k => k !== 'fanz').map(k => [0, 0, .004, .009, .016, .026][c.dep[k]])) * G.fin.rv.all * .5;
 function develop() {
   for (const p of G.players) { if (p.x || p.c < 0 && age(p) < 30) continue; const a = age(p), mine = p.own === G.club, dep = p.own >= 0 ? C(p.own).dep : { training: 2 }, mins = clamp((p.mt - (p.m0 || 0)) / 3.5, 0, 1); p.m0 = p.mt;
     if (a < 28) { const g = (p.pot - p.ab) * (a < 21 ? .03 : a < 24 ? .034 : .026) * (.7 + dep.training * .11) * (.45 + mins * .85) * (.75 + trait(p, 0) * .023) * (mine && coach() && a < 22 ? .8 + coach().youth * .018 : 1) * (a < 23 && p.own >= 0 && !mine ? 1 + edge(p.own, YTH) * .03 : 1); p.ab = Math.min(p.pot, p.ab + g); if (mins < .1 && a > 20 && a < 25) p.pot = Math.max(p.ab, p.pot - .12); }

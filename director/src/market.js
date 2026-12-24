@@ -7,7 +7,7 @@ function askFor(p, to = G.club) { // what it really takes. Never shown to the pl
   let k = r < 3 ? 1.55 : r < 11 ? 1.28 : r < 17 ? 1.08 : .92;
   if (p.tl) k *= .82; if (p.mor < 40) k *= .88; if (c.rep > C(to).rep + 6) k *= 1.08; if (p.jy === G.season) k *= 1.3;
   if (c.lg === C(to).lg) k *= 1.08;
-  k *= leaguePremium(C(to)) * (.9 + hash(p.id, G.season * 31 + (G.day > sday(12, 1) ? 1 : 0)) * .34);
+  if (to === G.club) k *= relAsk(p); k *= leaguePremium(C(to)) * (.9 + hash(p.id, G.season * 31 + (G.day > sday(12, 1) ? 1 : 0)) * .34);
   k *= 1 + edge(p.own, SELL) * .015; if (G.day === windowEnd()) k *= hash(p.id, 77) < .45 ? .86 : 1.2;
   return nice(value(p) * k);
 }
@@ -22,7 +22,7 @@ function interest(p, ci = G.club, role = 2) { // 0-100: how keen he is on you
   let s = 57 + (r - fair) * 2.1 + (r - cur) * 1.1 + [-10, -4, 4, 9][role];
   if (p.c >= 0 && !isEng(C(p.c)) && isEng(c)) s += 9 - (20 - trait(p, 3)) * .35;
   if (p.c >= 0) { s -= (trait(p, 2) - 10) * .8; if (rankIn(p) > 14) s += 9; if (p.mor < 45) s += 13; if (yrsLeft(p) < 1) s += 5; } else s += 14 + Math.min(20, (G.day - (p.fa ?? G.day)) / 7);
-  if (age(p) > 30) s += 5; if (age(p) < 21) s += (c.dep.academy - 3) * 2;
+  if (ci === G.club) s += relInt(p); if (age(p) > 30) s += 5; if (age(p) < 21) s += (c.dep.academy - 3) * 2;
   if (ci === G.club) s += (G.career.rep - 45) * .18 + styleFit(p, coach() ? coach().style : c.style) * 4 - (G.leak && G.leak[p.id] ? 6 : 0);
   return clamp(Math.round(s), 0, 100);
 }
@@ -30,9 +30,9 @@ function fairRole(p, ci = G.club) { const r = squad(ci).filter(q => q !== p && q
 function demand(p, renew) {
   const c = me(), t = lg(c).tier, i = renew ? 45 + p.mor * .4 + (trait(p, 2) - 10) : interest(p, G.club, fairRole(p)), role = fairRole(p);
   let w = mktWage(p.ab, t, age(p)) * (1.42 - i / 190) * (.93 + hash(p.id, G.season + 5) * .2);
-  w = Math.max(w, p.w * (renew ? 1.02 : p.c < 0 ? .75 : p.ab > c.lvl + 6 ? .95 : 1.05)); if (age(p) > 32) w *= .92;
+  w = Math.max(w, p.w * (renew ? 1.02 : p.c < 0 ? .75 : p.ab > c.lvl + 6 ? .95 : 1.05)); if (age(p) > 32) w *= .92; w *= relWage(p);
   const y = age(p) > 32 ? 1 : age(p) > 30 ? 2 : age(p) > 28 ? 3 : 4;
-  return { w: nwage(w), y, role: Math.min(3, role + (trait(p, 1) > 15 && role > 0 ? 1 : 0)), fee: nice(w * 52 * (p.c < 0 && !renew ? .4 : .12) * (.6 + hash(p.id, 91))), rel: trait(p, 1) > 12 && p.ab > c.lvl - 2 ? 1 : 0, i };
+  return { w: nwage(w), y, role: Math.min(3, role + (trait(p, 1) > 15 && role > 0 ? 1 : 0)), fee: nice(w * 52 * (p.c < 0 && !renew ? .4 : .12) * (.6 + hash(p.id, 91)) * (G.agc && G.agc['x' + agOf(p)] > G.day ? .7 : 1)), rel: trait(p, 1) > 12 && p.ab > c.lvl - 2 ? 1 : 0, i };
 }
 function termsScore(p, d, o) { // 1 or more means he signs
   let s = Math.pow(o.w / d.w, 1.15); s += (o.role - d.role) * .07; const pref = age(p) > 29 ? .05 : .02; s += (o.y - d.y) * pref;
@@ -65,18 +65,18 @@ function clubReply(d) {
   if (rankIn(p, p.own) < 2 && !p.tl && C(p.own).rep > me().rep + 14 && w < ask * 1.5) { d.stage = 'dead'; say('Not for sale. Not to you, not this window.'); return `${s} refuse to sell ${sur(p)}`; }
   if (w >= ask * .985) { d.stage = 'terms'; say('Accepted. You may speak to the player.'); return `${s} accept your bid for ${sur(p)}`; }
   d.pat--; const r = w / ask;
-  if (r < .45) d.pat--; if (d.pat <= 0 || r < .25) { d.stage = 'dead'; (G.snub ||= {})[p.id] = G.day + 45; say(r < .25 ? 'We will not dignify that with a number.' : 'We are done here. Do not call again.'); return `${s} end talks over ${sur(p)}`; }
+  if (r < .45) d.pat--; if (d.pat <= 0 || r < .25) { d.stage = 'dead'; (G.snub ||= {})[p.id] = G.day + 45; dBump(dirOf(p.own), r < .25 ? -7 : -2); say(r < .25 ? 'We will not dignify that with a number.' : 'We are done here. Do not call again.'); return `${s} end talks over ${sur(p)}`; }
   d.stage = 'counter'; const c = nice(ask * (1 + d.pat * .035)); d.ask = c;
   const v = hash(p.id, 33); d.hint = v < .33 ? 'cash' : v < .66 ? 'sellon' : 'total';
   say(r > .9 ? `Close. ${money(c)} all in and it is done.` : r > .72 ? `Not enough. We would want nearer ${money(c)}.` : `A long way off. Our number starts at ${money(c)}.`);
   return `${s} want more for ${sur(p)}`;
 }
-function openTerms(d) { const p = P(d.pid); d.dem = demand(p); if (d.dem.i < 30) { d.stage = 'dead'; d.log.push([G.day, 'Agent', me().rep < .9 * p.ab ? 'With respect, he sees himself at a higher level than this.' : 'He has thought about it. It is not the right move for him.']); (G.snub ||= {})[p.id] = G.day + 60; return false; } d.tp = 3; return true; }
+function openTerms(d) { const p = P(d.pid); d.dem = demand(p); if (d.dem.i < 30) { d.stage = 'dead'; d.log.push([G.day, 'Agent', me().rep < .9 * p.ab ? 'With respect, he sees himself at a higher level than this.' : 'He has thought about it. It is not the right move for him.']); (G.snub ||= {})[p.id] = G.day + 60; return false; } d.tp = agRel(p) > 65 ? 4 : agRel(p) < 30 ? 2 : 3; return true; }
 function talk(d, o) { // reply from the agent is immediate
   const p = P(d.pid), s = termsScore(p, d.dem, o); d.to = o; const say = t => d.log.push([G.day, 'Agent', t]);
   d.log.push([G.day, 'You', `${wage(o.w)} a week, ${o.y} year${o.y > 1 ? 's' : ''}, ${ROLES[o.role].toLowerCase()}${o.rel ? ', ' + money(o.rel) + ' release clause' : ''}${o.bonus ? ', ' + money(o.bonus) + ' signing bonus' : ''}`]);
   if (s >= .995) { d.stage = 'sign'; say(s > 1.12 ? 'Yes. Quickly, before you change your mind.' : 'We can shake on that.'); return true; }
-  d.tp--; if (d.tp <= 0 || s < .55) { d.stage = 'dead'; say(s < .55 ? 'That is an insult. We are leaving.' : 'We have been patient. We are taking another offer.'); (G.snub ||= {})[p.id] = G.day + 60; if (d.type === 'renew') p.mor -= 8; return false; }
+  d.tp--; if (d.tp <= 0 || s < .55) { d.stage = 'dead'; agBump(agOf(p), s < .55 ? -8 : -3); say(s < .55 ? 'That is an insult. We are leaving.' : 'We have been patient. We are taking another offer.'); (G.snub ||= {})[p.id] = G.day + 60; if (d.type === 'renew') p.mor -= 8; return false; }
   const gap = (o.role < d.dem.role ? `He wants to hear the words "${ROLES[d.dem.role].toLowerCase()}". ` : '') + (o.w < d.dem.w ? `The wage has to start nearer ${wage(nwage(d.dem.w * (1 + d.tp * .02)))}. ` : '') + (d.dem.rel && !o.rel ? 'And he wants a release clause. ' : '');
   say((s > .9 ? 'Nearly there. ' : 'Not close enough. ') + gap); return false;
 }
@@ -101,12 +101,12 @@ function sign(d, force) { // final step: checks, then paper
   if (d.type !== 'renew' && o.w > wageRoom() + 1) return 'That wage breaks your wage budget.'; if (d.type === 'renew' && o.w - p.w > wageRoom() + 1) return 'That raise breaks your wage budget.';
   if (d.type === 'buy' && !inWindow()) { d.stage = 'dead'; return 'The window has shut.'; }
   if (d.type !== 'renew' && ow[0] === 0 && !force) return 'veto';
-  if (d.type === 'renew') { G.fin.bud -= agent + (o.bonus || 0); post('Agents and bonuses', -agent - (o.bonus || 0)); p.w = o.w; p.ce = G.season + 1 + o.y; p.byr = Math.min(5, o.y); p.rc = o.rel || 0; p.prole = o.role; p.mor = clamp(p.mor + 12, 0, 100); p.want = 0; d.stage = 'done'; news(`${p.n} signs on until ${p.ce}`, `${sur(p)} has agreed ${wage(o.w)} a week.`); if (rankIn(p) < 4) bump({ fans: 3, room: 1 }); return ''; }
+  if (d.type === 'renew') { G.fin.bud -= agent + (o.bonus || 0); post('Agents and bonuses', -agent - (o.bonus || 0)); p.w = o.w; p.ce = G.season + 1 + o.y; p.byr = Math.min(5, o.y); p.rc = o.rel || 0; p.prole = o.role; p.mor = clamp(p.mor + 12, 0, 100); p.want = 0; d.stage = 'done'; agBump(agOf(p), 4); news(`${p.n} signs on until ${p.ce}`, `${sur(p)} has agreed ${wage(o.w)} a week.`); if (rankIn(p) < 4) bump({ fans: 3, room: 1 }); return ''; }
   if (ow[0] === 0) bump({ trust: -6 }); if (ow[0] === 1) bump({ trust: -1 });
   const from = p.own;
   if (d.type === 'buy') { G.fin.bud -= d.o.up; post('Transfer fees paid', -d.o.up); if (d.o.ins) { G.fin.dues.push([dayOf(G.season + 1, 7, 5), d.o.ins / 2, p.n], [dayOf(G.season + 2, 7, 5), d.o.ins / 2, p.n]); } if (d.o.add) p.adds = [d.o.add, from]; if (d.o.so) p.so = [from, d.o.so, fee]; G.spent += fee; }
   G.fin.bud -= agent + (o.bonus || 0); post('Agents and bonuses', -agent - (o.bonus || 0));
-  signedOver(p, d); transfer(p, G.club, fee, { y: o.y, w: o.w }); p.rc = o.rel || 0; p.prole = o.role; p.mor = 74; p.want = 0;
+  agBump(agOf(p), 6); dBump(dirOf(from), 4); sty({ m: fee > (G.fin.bud0 || 1) * .4 ? 3 : 0, y: age(p) < 22 ? 2.5 : age(p) > 28 ? -2.5 : 0 }); signedOver(p, d); transfer(p, G.club, fee, { y: o.y, w: o.w }); p.rc = o.rel || 0; p.prole = o.role; p.mor = 74; p.want = 0;
   p.cv = [-5, 0, 2][k[0]]; p.ck = k[0]; p.settle = clamp(Math.round((14 - trait(p, 3)) * (isEng(C(from >= 0 ? from : G.club)) ? .4 : 1.2)), 0, 14) * 7 + G.day; d.stage = 'done'; bump({ coach: [-9, 1, 7][k[0]], fans: p.ab > me().lvl + 3 ? 5 : p.ab > me().lvl ? 2 : 0 });
   const topw = squad(G.club).filter(q => q !== p).map(q => q.w).sort((a, b) => b - a); if (o.w > topw[0] * 1.3 && topw[0] > 1000) { for (const q of squad(G.club)) if (rankIn(q) < 8 && q !== p) { q.mor -= 7; } mail('room', 'The wage packet has been noticed', `${sur(p)} is now the best-paid player at the club by a distance. Your senior players know, their agents know, and they will all be in touch.`); }
   if (G.day === windowEnd()) mark('dl'); G.sgn.push([p.id, fee, age(p), p.ab > me().lvl + 1.5 ? 1 : 0]); settle('sign', p); return '';
@@ -136,7 +136,7 @@ function loanTakers(p) { return G.clubs.filter(c => isEng(c) && c.id !== G.club 
 // ---------- selling ----------
 function incoming(p, c, k = 1) {
   if (['BRA1', 'ARG1', 'JAP1', 'RSK1', 'MEXA'].includes(lg(c).id) && G.nat[p.nat] !== lg(c).country) return;
-  if (G.bids.some(b => b.pid === p.id && b.stage === 'open')) return; const v = value(p), want = clamp(.95 + rnd() * .5 + (p.ab - c.lvl) * .03, .8, 1.7) * (p.tl ? .82 : 1) * leaguePremium(c), max = nice(Math.min(v * want * k, c.bud * .95)); if (max < v * .5) return;
+  if (G.bids.some(b => b.pid === p.id && b.stage === 'open')) return; const v = value(p), want = clamp(.95 + rnd() * .5 + (p.ab - c.lvl) * .03, .8, 1.7) * (p.tl ? .82 : 1) * leaguePremium(c), max = nice(Math.min(v * want * k * (1 + ax('d') * .0006), c.bud * .95)); if (max < v * .5) return;
   const fee = nice(max * (.68 + rnd() * .2 - edge(c.id, BUY) * .012)), b = { id: G.msgId++, pid: p.id, from: c.id, fee, max, pat: 3, stage: 'open', exp: Math.min(G.day + 7, windowEnd() > 0 ? windowEnd() : G.day + 7), log: [[G.day, C(c.id).s, `offer ${money(fee)}`]] };
   G.bids.unshift(b); mail('bid', `${c.s} bid ${money(fee)} for ${sur(p)}`, '', { bid: b.id }); return b;
 }
@@ -157,10 +157,10 @@ function bidReply(b, act, amt) {
   // accept
   if (interest(p, b.from, 2) < 34 && p.mor > 45) { b.stage = 'dead'; b.log.push([G.day, p.n, 'turns the move down']); return `${sur(p)} turns them down. He does not want to leave.`; }
   b.stage = 'done'; const r = rankIn(p), pr = p.promise; let cut = 0; if (p.so) { cut = Math.max(0, (b.fee - p.so[2]) * p.so[1] / 100); post('Sell-on clauses', -cut); }
-  post('Transfer fees received', b.fee); const keep = clamp(OWNERS[G.owner].keep + (G.trust - 50) * .003, .3, 1); G.fin.bud += (b.fee - cut) * keep; G.fin.wb += Math.min(0, 0); sellMood(p, r, b.fee); soldTo(p, b.from, b.fee); transfer(p, b.from, b.fee, { y: 4, w: nwage(Math.max(p.w * 1.2, mktWage(p.ab, 2))) }); G.sold.push([p.id, b.fee, r]);
+  post('Transfer fees received', b.fee); const keep = clamp(OWNERS[G.owner].keep + (G.trust - 50) * .003, .3, 1); G.fin.bud += (b.fee - cut) * keep; G.fin.wb += Math.min(0, 0); sellMood(p, r, b.fee); soldTo(p, b.from, b.fee); dBump(dirOf(b.from), 3); agBump(agOf(p), 2); transfer(p, b.from, b.fee, { y: 4, w: nwage(Math.max(p.w * 1.2, mktWage(p.ab, 2))) }); G.sold.push([p.id, b.fee, r]);
   settle('sell', p, b.fee); news(`${p.n} sold to ${c.s}`, `${money(b.fee)}. ${cut ? money(cut) + ' goes to his old club. ' : ''}You keep ${pc(keep)} of what is left for the transfer budget.`); return `Sold for ${money(b.fee)}. ${pc(keep)} goes back into your budget.`;
 }
-function sellMood(p, r, fee) { const good = fee > value(p) * 1.2; bump({ fans: (r < 3 ? -9 : r < 8 ? -4 : 0) - (p.hg === G.club ? 4 : 0) + (good ? 2 : 0), coach: r < 5 ? -11 : r < 11 ? -5 : 0, room: r < 5 ? -3 : 0, trust: good ? 2 : fee < value(p) * .8 ? -3 : 0 }); }
+function sellMood(p, r, fee) { const good = fee > value(p) * 1.2; bump({ fans: (r < 3 ? -9 : r < 8 ? -4 : 0) - (p.hg === G.club ? 4 : 0) + (good ? 2 : 0), coach: p.okc === G.season ? 1 : r < 5 ? -11 : r < 11 ? -5 : 0, room: r < 5 ? -3 : 0, trust: good ? 2 : fee < value(p) * .8 ? -3 : 0 }); }
 function release(p) { const cost = p.w * 26 * Math.max(.5, yrsLeft(p) + .5); post('Contract pay-offs', -cost); G.fin.profit -= p.bk; if (rankIn(p) < 10) bump({ coach: -6, fans: -4 }); freeAgent(p); return cost; }
 function freeAgent(p) { p.own = -1; p.lw = undefined; p.bk = 0; moveTo(p, -1); p.fa = G.day; p.tl = 0; p.cv = 0; p.adds = p.so = undefined; }
 
