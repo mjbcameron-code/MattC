@@ -56,7 +56,9 @@ function readPack(files, wantYear) { // files: name -> bytes. Returns a database
     if (ni >= 0 && ni < N.c && (job === 5 || job === 12 || !c)) { const q = N.o + ni * 68, B = k => sv.getInt8(q + k); const k = { n, ca: sv.getUint16(q + 4, true), st: B(31) > 13 ? 'press' : B(19) > 13 ? 'direct' : B(14) < 8 ? 'block' : B(14) < 11 ? 'counter' : 'possession' }; if (c && (job === 5 || job === 12)) bosses[ci] = k; else if (!c && k.ca > 110 && by > 1900) spare.push(k); }
   }
   if (people.length < 500) throw Error('Hardly any players were found in that pack.');
-  ends.sort((a, b) => a - b); const from = ends[Math.floor(ends.length * .02)] - 1, base = wantYear || from, sh = base - from;
+  ends.sort((a, b) => a - b); const e0 = ends[Math.floor(ends.length * .02)] - 1, jn = {}; for (const r of people) if (r.jy > 1900) jn[r.jy] = (jn[r.jy] || 0) + 1; const lastJ = Math.max(...Object.keys(jn).filter(y => jn[y] > people.length * .02).map(Number)), from = Math.abs(lastJ - e0) < 3 ? lastJ : e0; // the year most recent moves were made, which is the year the pack starts in
+  const known = {}, gaps = {}; for (const p of DB0.players) known[p[0]] = known[p[0]] === undefined ? Math.floor(p[2] / 1e4) : -1; for (const r of people) if (known[r.n] > 0) { const g = known[r.n] - r.by; gaps[g] = (gaps[g] || 0) + 1; } const g0 = Object.entries(gaps).sort((a, b) => b[1] - a[1])[0]; // packs move birthdays back so an old game can read them: players we know give the gap away
+  const base = wantYear || (g0 && g0[1] > 100 ? from + +g0[0] : new Date().getFullYear() - (new Date().getMonth() < 6 ? 1 : 0)), sh = base - from;
   // leagues: England's top five divisions, then one or two for every other country the game knows
   const rep = x => avg(x.cl.map(c => c.rep)), of = nm => Object.values(comp).filter(x => x.nat === nm && x.cl.length >= 6).sort((a, b) => rep(b) - rep(a));
   const mainE = of('England').filter(x => x.cl.length >= 18).slice(0, 5); if (mainE.length < 5) throw Error('The pack does not hold five full English divisions, and this game needs them.');
@@ -65,7 +67,7 @@ function readPack(files, wantYear) { // files: name -> bytes. Returns a database
   const modern = ['Premier League', 'Championship', 'League One', 'League Two', 'National League']; mainE.forEach((x, i) => { x.n = base >= 2004 ? modern[i] : x.n.replace(/^English /, ''); }); mainE.forEach((x, i) => add('E' + (i + 1), x, 'England', i + 1, [97, 74, 54, 45, 36][i], 24)); for (const l of DB0.leagues) if (l[2] !== 'England') { const x = of(l[2])[l[3] - 1]; if (x && x.cl.length >= (l[3] > 1 ? 14 : 8)) add(l[0], x, l[2], l[3], l[4], 22, modernF(l)); }
   // ability: line the pack's 0-200 scale up with this game's, division by division
   const by = {}; for (const r of people) if (idOf[r.ci] !== undefined) (by[r.ci] ||= []).push(r.ca); const mean = i => avg(clubs.map((c, k) => [c, k]).filter(([c]) => c[2] === i).map(([c]) => { const a = (by[c[8]] || []).sort((x, y) => y - x).slice(0, 16); return a.length ? avg(a) : 0; }).filter(Boolean));
-  const X = [0, 1, 2, 3, 4].map(mean), n5 = X.length, mx = avg(X), my = avg(TARGET), k = clamp(sum(X.map((x, i) => (x - mx) * (TARGET[i] - my))) / Math.max(1, sum(X.map(x => (x - mx) ** 2))), .3, .8), scale = a => { const v = my + (a - mx) * k; return clamp(v > 92 ? 92 + (v - 92) * .5 : v, 18, 97); };
+  const X = [0, 1, 2, 3, 4].map(mean), n5 = X.length, mx = avg(X), my = avg(TARGET), k = clamp(sum(X.map((x, i) => (x - mx) * (TARGET[i] - my))) / Math.max(1, sum(X.map(x => (x - mx) ** 2))), .3, .8), even = X.every((x, i) => !i || X[i - 1] - x > 3) && X[0] < 185, line = a => { if (!even) return my + (a - mx) * k; if (a >= X[0]) return TARGET[0] + (a - X[0]) / (200 - X[0]) * (97 - TARGET[0]); for (let i = 1; i < n5; i++) if (a >= X[i]) return TARGET[i] + (a - X[i]) / (X[i - 1] - X[i]) * (TARGET[i - 1] - TARGET[i]); return TARGET[n5 - 1] - (X[n5 - 1] - a) * .4; }, scale = a => { const v = line(a); return clamp(!even && v > 92 ? 92 + (v - 92) * .5 : v, 18, 97); };
   const players = [], cnt = {}, foot = r => { const L = sv.getInt8(r.q + 48), R = sv.getInt8(r.q + 59); return L > 14 && R > 14 ? 2 : L > R ? 1 : 0; };
   const hi = (a, ca) => { const t = a / 10 + ca / 20 + 10; return clamp(Math.floor(t * t / 30 + t / 3 + .5), 1, 20); }, pl = a => clamp(a, 1, 20);
   people.sort((a, b) => b.ca - a.ca); let frees = 0;
@@ -91,4 +93,4 @@ async function openPack(list) { // one zip, several, or the loose .dat files. Wh
   return out;
 }
 // "October 2026 Data Update" starts in 2026; a spring release belongs to the season already under way
-function packYear(name) { const m = name.match(/(19[6-9]\d|20[0-4]\d)/); if (!m) { const d = new Date(); return d.getFullYear() - (d.getMonth() < 6 ? 1 : 0); } return +m[1] - (/jan|feb|mar|apr|may/i.test(name) ? 1 : 0); }
+function packYear(name) { const m = name.match(/(19[6-9]\d|20[0-4]\d)/); if (!m) return 0; return +m[1] - (/jan|feb|mar|apr|may/i.test(name) ? 1 : 0); }

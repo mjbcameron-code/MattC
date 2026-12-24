@@ -64,10 +64,10 @@ node test/bias.mjs sensible 1 4  # finish against expectation, by bot and diffic
 The start screen can import a zipped Championship Manager 01/02 Data folder, the same kind of community data update that Boss 01/02 imports. Download one from the Databases section of champman0102.co.uk and choose the zip, or all its loose .dat files together, under "Play with a CM 01/02 data update". Packs keep their dates in 2001, so the season comes from the zip's name or today's date, and you can change it; ages and contracts shift with it.
 
 - Used from the pack: players, ability and potential, most attributes, personality, positions, contracts, head coaches, clubs, grounds, crowds and colours.
-- Invented by this game: owners, budgets, wages, events. Ability is rescaled division by division so the difficulty matches the built-in squads.
+- Invented by this game: owners, budgets, wages, events. Ability is rescaled division by division so the difficulty is close to the built-in squads.
 - It needs five English divisions. Foreign leagues it recognises are added when the pack has them.
 - The pack is read in the browser and kept there. No pack, and nothing derived from one, is in this repository. Those databases are the work of the CM 01/02 community.
-- Tested against mock packs in the 3.9.68 layout (`node test/pack.mjs`), in both known staff record sizes. Every file except `staff.dat` has also been checked against a genuine 2026/27 update; **real player data has not been tried yet.**
+- Tested against mock packs in the 3.9.68 layout (`node test/pack.mjs`), in both known staff record sizes, and against one genuine 2026/27 update with all its real players, kept outside this repository. Files can be added together or in batches, zipped or not. The season is worked out from players the built-in squads already know.
 
 Not affiliated with Boss 01/02, Championship Manager, Football Chairman, or any club, league or player.
 
