@@ -56,7 +56,7 @@ function setupClub(c) {
   const q = clamp(Math.round((c.rep - 35) / 13), 1, 5);
   for (const k in DEPTS) c.dep[k] = clamp(q + (hash(c.id, k.length * 7 + k.charCodeAt(0)) < .25 ? 1 : hash(c.id, k.charCodeAt(1)) < .25 ? -1 : 0), 1, 5);
   if (['Brighton', 'Brentford'].includes(c.s)) { c.dep.scouting = c.dep.data = 5; }
-  c.para = { Leicester: 1, Ipswich: 1, Southampton: 1, Burnley: 0, 'Sheff Utd': 2, Luton: 2 }[c.s] || 0; // year of parachute payments
+  c.para = { Leicester: 1, Ipswich: 1, Southampton: 1, Burnley: 0, 'Sheff Utd': 2, Luton: 2 }[c.s] || 0; if (DB.pack) c.para = DB.clubs[c.id][8] || 0; // year of parachute payments
   c.bud = Math.max(2e4, budgetFor(c));
 }
 function budgetFor(c) { const r = c.rep; const l = lg(c); if (l.country !== 'England') return 1e6 * Math.exp((r - 62) * .125) * (l.tier === 2 ? .6 : 1); return [0, 6e6 * Math.exp((r - 60) * .1), 1e6 * Math.exp((r - 63) * .13), 1.1e6 * Math.exp((r - 60) * .15), .35e6 * Math.exp((r - 52) * .13), 5e4][l.tier]; }
@@ -85,7 +85,7 @@ function mkCoach(n, style, q, ci) {
 const coachWage = (k, c = me()) => nwage(clamp(700 * Math.exp((k.q - 45) * .096), 900, 4e5) * (isEng(c) && lg(c).tier === 1 ? 1.3 : 1));
 
 function firstEuro() {
-  if (DB.pack) { const e = { CL: [], EL: [], EC: [] }; for (const l of G.leagues) if (l.tier === 1 && EURO[l.id]) euroSplit(e, l.id, G.clubs.filter(c => G.leagues[c.lg] === l).sort((a, b) => b.lvl - a.lvl).map(c => c.id)); return trimEuro(e); }
+  if (DB.pack) { const e = { CL: [], EL: [], EC: [] }; for (const l of G.leagues) if (l.tier === 1 && EURO[l.id]) euroSplit(e, l.id, G.clubs.filter(c => G.leagues[c.lg] === l).sort((a, b) => (DB.clubs[a.id][10] ?? 99) - (DB.clubs[b.id][10] ?? 99) || b.lvl - a.lvl).map(c => c.id)); return trimEuro(e); }
   const f = s => G.clubs.find(c => c.s === s).id;
   const e = { CL: ['Liverpool', 'Arsenal', 'Man City', 'Chelsea', 'Newcastle', 'Tottenham'].map(f), EL: ['Aston Villa', 'Nottm Forest'].map(f), EC: [f('Crystal Palace')] };
   for (const l of G.leagues) if (l.country !== 'England' && l.tier === 1 && EURO[l.id]) { const r = G.clubs.filter(c => G.leagues[c.lg] === l).sort((a, b) => b.lvl - a.lvl).map(c => c.id); euroSplit(e, l.id, r); }

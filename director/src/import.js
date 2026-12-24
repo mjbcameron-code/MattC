@@ -28,9 +28,9 @@ const CMNAT = { Holland: 'Netherlands', USA: 'United States', 'Republic of Irela
 const TARGET = [82.3, 69.6, 57, 52, 43.5]; // what a typical first team rates in each English division on this game's scale
 
 function readPack(files, wantYear) { // files: name -> bytes. Returns a database in the same shape as db.js
-  const ip = Object.keys(files).find(k => /(^|\/)index\.dat$/i.test(k)); if (!ip) throw Error('There is no index.dat in that zip. It needs the complete Data folder.');
+  const ip = Object.keys(files).find(k => /(^|\/)index\.dat$/i.test(k)); if (!ip) throw Error('There is no index.dat there. Choose a zip of the whole Data folder, or select all the .dat files together.');
   const dir = ip.slice(0, -9).toLowerCase(), F = {}; for (const k in files) if (k.toLowerCase().startsWith(dir)) F[k.slice(dir.length).toLowerCase()] = files[k];
-  for (const w of WANT) if (!F[w] && w !== 'colour.dat' && w !== 'stadium.dat') throw Error(`${w} is missing. The zip holds only part of a Data folder.`);
+  for (const w of WANT) if (!F[w] && w !== 'colour.dat' && w !== 'stadium.dat') throw Error(`${w} is missing. ${w === 'staff.dat' ? 'That one holds the players. ' : ''}Choose a zip of the whole Data folder, or select all the .dat files together.`);
   const view = u => new DataView(u.buffer, u.byteOffset, u.byteLength), str = (u, o, n) => { let e = o; while (e < o + n && u[e]) e++; return cp.decode(u.subarray(o, e)).trim(); };
   const ix = F['index.dat'], iv = view(ix), idx = []; for (let o = 8; o + 67 <= ix.length; o += 67) idx.push({ n: str(ix, o, 51).toLowerCase(), t: iv.getInt32(o + 51, true), c: iv.getInt32(o + 55, true), o: iv.getInt32(o + 59, true), v: iv.getInt32(o + 63, true) });
   const rows = (f, size) => Math.floor(F[f].length / size);
@@ -42,7 +42,7 @@ function readPack(files, wantYear) { // files: name -> bytes. Returns a database
   const cap = {}; if (F['stadium.dat']) { const u = F['stadium.dat'], v = view(u); for (let i = 0; i < rows('stadium.dat', 78); i++) cap[v.getInt32(i * 78, true)] = v.getInt32(i * 78 + 60, true); }
   // competitions and clubs
   const comp = {}; { const u = F['club_comp.dat'], v = view(u), z = 107; for (let i = 0; i < rows('club_comp.dat', z); i++) { const o = i * z, id = v.getInt32(o, true); comp[id] = { id, n: str(u, o + 4, 51), nat: nat[v.getInt32(o + 93, true)], cl: [] }; } }
-  const club = {}; { const u = F['club.dat'], v = view(u), z = 581; for (let i = 0; i < rows('club.dat', z); i++) { const o = i * z, I = k => v.getInt32(o + k, true), id = I(0), d = I(87); const c = club[id] = { id, n: str(u, o + 4, 51), s: str(u, o + 56, 26), nat: nat[I(83)], div: d, cap: cap[I(105)] || 0, att: I(115), rep: v.getUint16(o + 128, true), fg: I(131), bg: I(135) }; if (comp[d] && c.n) comp[d].cl.push(c); } }
+  const club = {}; { const u = F['club.dat'], v = view(u), z = 581; for (let i = 0; i < rows('club.dat', z); i++) { const o = i * z, I = k => v.getInt32(o + k, true), id = I(0), d = I(87); const c = club[id] = { id, n: str(u, o + 4, 51), s: str(u, o + 56, 26), nat: nat[I(83)], div: d, ld: I(91), lp: u[o + 95], cap: cap[I(105)] || 0, att: I(115), rep: v.getUint16(o + 128, true), fg: I(131), bg: I(135) }; if (comp[d] && c.n) comp[d].cl.push(c); } }
   // staff.dat holds three tables one after another
   const S = F['staff.dat'], sv = view(S), part = t => idx.find(x => x.n === 'staff.dat' && x.t === t), A = part(6), N = part(9), Q = part(10); if (!A || !N || !Q || !A.c || !Q.c) throw Error('staff.dat is not laid out like a 3.9.68 data update.');
   const next = Math.min(...idx.filter(x => x.n === 'staff.dat' && x.o > A.o).map(x => x.o)), sz = Math.round((next - A.o) / A.c); if (sz !== 157 && sz !== 110) throw Error('staff.dat has a record size this game does not know.');
@@ -60,8 +60,9 @@ function readPack(files, wantYear) { // files: name -> bytes. Returns a database
   // leagues: England's top five divisions, then one or two for every other country the game knows
   const rep = x => avg(x.cl.map(c => c.rep)), of = nm => Object.values(comp).filter(x => x.nat === nm && x.cl.length >= 6).sort((a, b) => rep(b) - rep(a));
   const mainE = of('England').filter(x => x.cl.length >= 18).slice(0, 5); if (mainE.length < 5) throw Error('The pack does not hold five full English divisions, and this game needs them.');
-  const leagues = [], clubs = [], idOf = {}, add = (id, x, country, tier, str, keep) => { const li = leagues.length; leagues.push([id, x.n, country, tier, str]); const l = x.cl.slice().sort((a, b) => b.rep - a.rep); l.slice(0, Math.min(keep, l.length - l.length % 2)).forEach(c => { idOf[c.id] = clubs.length; clubs.push([c.n, c.s || c.n, li, c.cap, c.att && c.cap ? Math.min(c.att, c.cap) : c.att, [col[c.bg] || '#164350', col[c.fg] || '#ffffff'], '', 'possession', c.id]); }); };
-  const modern = ['Premier League', 'Championship', 'League One', 'League Two', 'National League']; mainE.forEach((x, i) => { x.n = base >= 2004 ? modern[i] : x.n.replace(/^English /, ''); }); mainE.forEach((x, i) => add('E' + (i + 1), x, 'England', i + 1, [97, 74, 54, 45, 36][i], 24)); for (const l of DB0.leagues) if (l[2] !== 'England') { const x = of(l[2])[l[3] - 1]; if (x && x.cl.length >= (l[3] > 1 ? 14 : 8)) add(l[0], x, l[2], l[3], l[4], 22); }
+  const srcOf = {}, leagues = [], clubs = [], idOf = {}, add = (id, x, country, tier, str, keep, nm) => { const li = leagues.length; srcOf[li] = x.id; leagues.push([id, nm || x.n, country, tier, str]); const l = x.cl.slice().sort((a, b) => b.rep - a.rep); l.slice(0, Math.min(keep, l.length - l.length % 2)).forEach(c => { idOf[c.id] = clubs.length; clubs.push([c.n, c.s || c.n, li, c.cap, c.att && c.cap ? Math.min(c.att, c.cap) : c.att, [col[c.bg] || '#164350', col[c.fg] || '#ffffff'], '', 'possession', c.id]); });  };
+  const modernF = l => base >= 2004 ? l[1] : null;
+  const modern = ['Premier League', 'Championship', 'League One', 'League Two', 'National League']; mainE.forEach((x, i) => { x.n = base >= 2004 ? modern[i] : x.n.replace(/^English /, ''); }); mainE.forEach((x, i) => add('E' + (i + 1), x, 'England', i + 1, [97, 74, 54, 45, 36][i], 24)); for (const l of DB0.leagues) if (l[2] !== 'England') { const x = of(l[2])[l[3] - 1]; if (x && x.cl.length >= (l[3] > 1 ? 14 : 8)) add(l[0], x, l[2], l[3], l[4], 22, modernF(l)); }
   // ability: line the pack's 0-200 scale up with this game's, division by division
   const by = {}; for (const r of people) if (idOf[r.ci] !== undefined) (by[r.ci] ||= []).push(r.ca); const mean = i => avg(clubs.map((c, k) => [c, k]).filter(([c]) => c[2] === i).map(([c]) => { const a = (by[c[8]] || []).sort((x, y) => y - x).slice(0, 16); return a.length ? avg(a) : 0; }).filter(Boolean));
   const X = [0, 1, 2, 3, 4].map(mean), n5 = X.length, mx = avg(X), my = avg(TARGET), k = clamp(sum(X.map((x, i) => (x - mx) * (TARGET[i] - my))) / Math.max(1, sum(X.map(x => (x - mx) ** 2))), .3, .8), scale = a => { const v = my + (a - mx) * k; return clamp(v > 92 ? 92 + (v - 92) * .5 : v, 18, 97); };
@@ -77,9 +78,13 @@ function readPack(files, wantYear) { // files: name -> bytes. Returns a database
     const m = dayMonth(r.doy), y = r.by + sh; if (base - y < 15 || base - y > 45) return; const c = ci ?? -1;
     players.push([r.n, r.nat, y * 1e4 + m, pos, foot(r), 0, c, c < 0 ? base : Math.max(base + 1, (r.end > 1900 ? r.end : from + 2) + sh), Math.round(scale(ca) * 10), Math.round(Math.max(scale(ca), scale(pa)) * 10), r.jy + sh > base - 5 && r.jy > 1900 && base - y > 20 ? Math.round(Math.max(0, r.val) * .3 / 1e3) : 0, -1, clamp(b(45), 1, 20), r.jy > 1900 ? r.jy + sh : base - 1, at.map(Math.round), [...r.tr, b(33)].map(x => clamp(x || 10, 1, 20))]);
   });
-  clubs.forEach(c => { const m = bosses[c[8]]; if (m) { c[6] = m.n; c[7] = m.st; c[9] = Math.round(clamp(scale(m.ca), 25, 97)); } c.splice(8, 1, 0); });
+  clubs.forEach(c => { const m = bosses[c[8]]; if (m) { c[6] = m.n; c[7] = m.st; c[9] = Math.round(clamp(scale(m.ca), 25, 97)); } const q = club[c[8]], top = comp[q.ld] && leagues.findIndex((l, i) => l[3] === 1 && srcOf[i] === q.ld); c[10] = top >= 0 && q.lp ? q.lp : 99; c[8] = leagues[c[2]][0] === 'E2' && top === 0 ? 1 : 0; });
   function dayMonth(d) { const t = new Date(Date.UTC(2001, 0, 1 + clamp(d, 0, 364))); return (t.getUTCMonth() + 1) * 100 + t.getUTCDate(); }
   return { nat, leagues, clubs, players, coaches: spare.sort((a, b) => b.ca - a.ca).slice(0, 40).map(k => [k.n, k.st, Math.round(scale(k.ca))]), year: base, from, pack: 1 };
 }
+async function openPack(list) { // one zip, several, or the loose .dat files
+  const out = {}; for (const f of list) { const b = await f.arrayBuffer(); if (/\.dat$/i.test(f.name)) { if (WANT.has(f.name.toLowerCase())) out[f.name.toLowerCase()] = new Uint8Array(b); continue; } const z = await unzip(b); if (list.length === 1) return z; for (const k in z) out[k.split('/').pop().toLowerCase()] = z[k]; }
+  return out;
+}
 // "October 2026 Data Update" starts in 2026; a spring release belongs to the season already under way
-function packYear(name) { const m = name.match(/(19[6-9]\d|20[0-4]\d)/); if (!m) return 0; return +m[1] - (/jan|feb|mar|apr|may/i.test(name) ? 1 : 0); }
+function packYear(name) { const m = name.match(/(19[6-9]\d|20[0-4]\d)/); if (!m) { const d = new Date(); return d.getFullYear() - (d.getMonth() < 6 ? 1 : 0); } return +m[1] - (/jan|feb|mar|apr|may/i.test(name) ? 1 : 0); }
