@@ -18,6 +18,13 @@ Open `index.html` in a browser. There is nothing to install and no server. The g
 - **Deserved points.** The table compares points won with points the chances deserved, so you can tell bad luck from bad coaching.
 - **The sack.** It happens. Lower-ranked clubs will then ring, up to a point.
 
+## The academy
+
+- **Every summer, every club** brings three or four invented players aged 16 or 17 into its reserves. Their likely ceiling follows the club's level, its academy department and its academy reputation, with enough luck that a small club can find a gem.
+- **Recruitment is yours** (Squad, Academy): choose the area, positions and type. In November your recruiters name the best teenagers, you chase two or three, and other clubs' directors chase them too. They decide on 14 May.
+- **Under-18s**: every English club plays in one of five invented divisions with promotion and relegation. Beating expectation and playing graduates in the first team raise academy reputation. Rival directors' youth skill counts for their clubs.
+- Reserves do not count towards the squad limit. The divisions, results and youngsters are all fiction.
+
 ## The data
 
 Names, clubs, ages, positions, contract years and loans come from [salimt/football-datasets](https://github.com/salimt/football-datasets), a Transfermarkt-derived set, as squads stood in September 2025: 34 leagues, 574 clubs, 12,926 players.
@@ -57,5 +64,5 @@ Not affiliated with Boss 01/02, Championship Manager, Football Chairman, or any 
 - **Legacy score** (Club, Legacy): every season is marked on finish against expectation, owner objectives, promotion, trophies and sales profit, then graded A+ to E. Achievements and challenges add points, sackings take them away, and the chosen difficulty multiplies the total.
 - **Directors' table**: all 92 clubs in the top four divisions, marked by the same finish, promotion and trophy formula.
 - **The other directors** (`src/rivals.js`): 92 of them, marked by the same formula, and the points follow the person. They bid against you, go for your coach, get linked with jobs, move, and apply for the same vacancies as you. One is your rival each season. Skills (recruitment, buying, selling, youth, people, planning) are compared with what is normal for the club's size, and the difference decides how well they do each part of the job.
-- **39 achievements** and **8 challenges** (`src/success.js`). A middling test bot wins about 40% of the easy challenges and none of the hardest, which have not been shown to be winnable yet.
+- **42 achievements** and **8 challenges** (`src/success.js`). A middling test bot wins about 40% of the easy challenges and none of the hardest, which have not been shown to be winnable yet.
 - **Saves**: automatic on every Continue, three slots, and export to a file. Saves, best careers and an imported pack stay in the browser. An imported pack is the default from then on.

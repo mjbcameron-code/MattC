@@ -10,7 +10,7 @@ function scoreSeason(s) { // the lines that make up one season's points
   const pt = s.part ?? 1, r = [[pt < .95 ? 'Part of a season in the job' : 'A full season in the job', Math.round(10 * pt)]], gap = s.exp - s.pos; r.push([gap > 0 ? `${gap} ${gap > 1 ? 'places' : 'place'} better than expected` : gap < 0 ? `${-gap} ${gap < -1 ? 'places' : 'place'} worse than expected` : 'Finished where expected', Math.round(placePts(s.exp, s.pos) * pt)]);
   const met = (s.obj || []).slice(1).filter(o => o[1] >= .95).length; if (met) r.push([`${met} owner ${met > 1 ? 'objectives' : 'objective'} met`, met * 8]);
   if (s.moved) r.push([s.moved > 0 ? 'Promotion' : 'Relegation', s.moved * 40]); for (const c of s.cups || []) r.push([c, cupPts(c, s.t)]);
-  const pr = s.rev ? Math.round(clamp(s.prof / s.rev * 50, 0, 15)) : 0; if (pr) r.push(['Profit on player sales', pr]); if (s.riv && s.riv[1]) r.push([s.riv[1] > 0 ? `Better season than ${s.riv[0]}` : `${s.riv[0]} had the better season`, s.riv[1] > 0 ? 15 : -10]); const du = s.duels ? clamp((s.duels[0] - s.duels[1]) * 2, -10, 10) : 0; if (du) r.push([`Head to heads with other directors, ${s.duels[0]} won and ${s.duels[1]} lost`, du]); return r;
+  const pr = s.rev ? Math.round(clamp(s.prof / s.rev * 50, 0, 15)) : 0; if (pr) r.push(['Profit on player sales', pr]); if (s.u18) r.push([s.u18[1] === 1 ? 'Under-18 champions' : `Under-18s ${ord(s.u18[1])}, expected ${ord(s.u18[2])}`, s.u18[0]]); if (s.riv && s.riv[1]) r.push([s.riv[1] > 0 ? `Better season than ${s.riv[0]}` : `${s.riv[0]} had the better season`, s.riv[1] > 0 ? 15 : -10]); const du = s.duels ? clamp((s.duels[0] - s.duels[1]) * 2, -10, 10) : 0; if (du) r.push([`Head to heads with other directors, ${s.duels[0]} won and ${s.duels[1]} lost`, du]); return r;
 }
 const seasonPts = s => sum(scoreSeason(s).map(x => x[1]));
 function legacyParts(k = G.career) {
@@ -49,6 +49,9 @@ const ACH = [
   ['trader', 'The market', 's', 'Talent business', 'Make profit on sales worth a quarter of a season\'s income', () => [Math.round(best_(s => s.rev ? s.prof / s.rev * 100 : 0)), 25]],
   ['kid', 'The market', 's', 'One of our own', 'Give an academy graduate 25 league and cup starts in a season', () => [Math.max(0, ...mine_().filter(p => p.gen && p.hg === G.club).map(p => p.st[4])), 25]],
   ['kidsale', 'The market', 'g', 'The pathway pays', 'Sell an academy graduate for £10m or more', () => yes(kn_('kidsale') >= 1e7)],
+  ['u18', 'The academy', 's', 'Class of', 'Win an under-18 division', () => yes(kn_('u18'))],
+  ['acrep', 'The academy', 'g', 'Everybody wants to come here', 'Raise an academy\'s reputation 15 points above where you found it', () => [Math.max(0, Math.floor(me().ar - (G.ac.d0 && G.ac.d0[0] === G.club ? G.ac.d0[1] : me().ar))), 15]],
+  ['kidwon', 'The academy', 'b', 'Good with parents', 'Win five teenagers from other academies', () => [kn_('kidwon'), 5]],
   ['owner', 'The club', 'b', 'As agreed', 'Meet every one of the owner\'s targets in a season', () => yes(G.career.seasons.some(s => (s.obj || []).length && s.pos <= s.tgt && s.obj.slice(1).every(o => o[1] >= .95)))],
   ['black', 'The club', 's', 'In the black', 'End three seasons running with money in the bank', () => [inRow(s => s.cash > 0), 3]],
   ['lean', 'The club', 's', 'Lean machine', 'Beat expectation with a squad cost ratio 15 points under the limit', () => yes(G.career.seasons.some(s => s.t && s.pos < s.exp && s.ratio < TIER[s.t].cap - .15))],
@@ -92,12 +95,12 @@ function chSetup(b) { // called when the owner sets the budget
 // ---------- every other director in the country, marked the same way as you ----------
 function dirSeason(mv) { // runs at the end of a season, before the squads turn over
   const mvd = {}; for (const [c, , d] of mv) mvd[c] = d; const D = G.dirs ||= { tot: {}, me: 0, last: [] }; if (!G.par) return; const won = {}; for (const c of [...G.cups, ...G.euro]) if (c.winner !== undefined) (won[c.winner] ||= []).push(c.n);
-  D.last = []; for (const l of G.leagues) if (l.country === 'England' && l.tier < 5) l.last.forEach((c, i) => { if (!G.par[c]) return; const v0 = 10 + placePts(G.par[c], i + 1) + (mvd[c] || 0) * 40 + sum([...(i ? [] : [l.n]), ...(won[c] || [])].map(n => cupPts(n, l.tier))); const r = dirOf(c), v = c === G.club ? Math.round(v0 * served(G.jobStart)) : r ? Math.round(v0 * served(r.since)) : v0; D.last.push([c, v, G.par[c], i + 1, l.tier, r ? r.id : -1]); if (c === G.club) D.me += v; else if (r) { r.pts += v; r.ls = v; r.ss++; } });
+  D.last = []; for (const l of G.leagues) if (l.country === 'England' && l.tier < 5) l.last.forEach((c, i) => { if (!G.par[c]) return; const v0 = 10 + placePts(G.par[c], i + 1) + (mvd[c] || 0) * 40 + sum([...(i ? [] : [l.n]), ...(won[c] || [])].map(n => cupPts(n, l.tier))) + (G.ac.pts[c] || 0); const r = dirOf(c), v = c === G.club ? Math.round(v0 * served(G.jobStart)) : r ? Math.round(v0 * served(r.since)) : v0; D.last.push([c, v, G.par[c], i + 1, l.tier, r ? r.id : -1]); if (c === G.club) D.me += v; else if (r) { r.pts += v; r.ls = v; r.ss++; } });
   D.last.sort((a, b) => b[1] - a[1]); D.at = D.last.findIndex(x => x[0] === G.club) + 1; D.n = (D.n || 0) + 1;
 }
 function parAll() { G.par = {}; for (const l of G.leagues) if (l.country === 'England') ranked(l).forEach((c, i) => G.par[c] = i + 1); }
 function seasonDone() { // after the season has rolled over
-  const k = G.career, s = k.seasons[k.seasons.length - 1]; if (!s || s.done) return; s.done = 1; s.eu = ['CL', 'EL', 'EC'].some(x => G.euroNext[x].includes(s.club)) ? 1 : 0; s.after = k.sacked && !k.seasons.some(x => x !== s && x.club === s.club) ? 1 : 0; s.part = served(G.jobStart); if (G.rv) rivalSeason(s); s.pt = seasonPts(s);
+  const k = G.career, s = k.seasons[k.seasons.length - 1]; if (!s || s.done) return; s.done = 1; s.eu = ['CL', 'EL', 'EC'].some(x => G.euroNext[x].includes(s.club)) ? 1 : 0; s.after = k.sacked && !k.seasons.some(x => x !== s && x.club === s.club) ? 1 : 0; s.part = served(G.jobStart); { const L = G.ac.log.find(x => x.s === s.season && x.club === s.club) && G.ac.last; if (L && L.season === s.season && L.pts) s.u18 = [L.pts, L.pos, L.exp]; } if (G.rv) rivalSeason(s); s.pt = seasonPts(s);
   if (G.dirs && G.dirs.at === 1) { mark('dir'); mail('ach', 'Director of the season', `Nobody in the top four divisions did a better job with what they had. ${C(s.club).s} scored ${G.dirs.last[0][1]} points in the directors' table.`); }
   const c = chNow(); if (c) { const l = k.seasons.filter(x => x.season >= G.ch.from), r = s.club !== G.ch.club ? -1 : c.test(s, l.length, l); if (r) endChallenge(r); else if (G.over) endChallenge(-1, 'You were sacked before you could finish it.'); } checkAch();
 }

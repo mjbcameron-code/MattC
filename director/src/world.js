@@ -23,7 +23,7 @@ function newGame(clubIdx, opts = {}) {
   for (const l of G.leagues) l.clubs = G.clubs.filter(c => G.leagues[c.lg] === l).map(c => c.id);
   for (const c of G.clubs) if (isEng(c)) scaleWages(c);
   startSeason(true);
-  setupRivals(); takeJob(clubIdx, true); pickNemesis(); { const b = G.inbox.findIndex(m => m.k === 'ask'); if (b > 0) G.inbox.unshift(G.inbox.splice(b, 1)[0]); } if (opts.ch) startChallenge(opts.ch);
+  setupRivals(); setupAcademy(); takeJob(clubIdx, true); pickNemesis(); { const b = G.inbox.findIndex(m => m.k === 'ask'); if (b > 0) G.inbox.unshift(G.inbox.splice(b, 1)[0]); } if (opts.ch) startChallenge(opts.ch);
   return G;
 }
 function mkPlayer(i, d) {
@@ -40,8 +40,8 @@ function genName(nat) { // mixes first names and surnames already in the databas
 }
 function mkYouth(ci, a, ab, pot, pos) {
   const c = C(ci), nat = chance(.82) ? natOf(c) : pick([natIdx('Ireland'), natIdx('Nigeria'), natIdx('France'), natIdx('Wales'), natIdx('Scotland'), natIdx('Ghana'), natIdx('Portugal')]);
-  const p = { id: G.players.length, n: genName(nat), nat, b: G.day - Math.floor((a + rnd() * .9) * 365.25), pos, ft: pos === 3 || pos === 8 ? 1 : chance(.2) ? 1 : 0, h: Math.round(gauss([190, 178, 188, 178, 183, 180, 177, 175, 175, 184][pos], 4)), c: ci, own: ci, ce: G.season + 2 + ri(0, 1), ab: clamp(ab, 15, 80), pot: clamp(Math.max(ab, pot), 15, 97), bk: 0, byr: 1, ip: ri(1, 7), jy: G.season, hg: ci, w: 0, mor: 70, fit: 100, form: 0, inj: 0, sus: 0, mt: 0, st: [0, 0, 0, 0, 0], role: 0, gen: 1 };
-  p.w = nwage(mktWage(p.ab, lg(c).country === 'England' ? lg(c).tier : 3, a)); G.players.push(p); if (G.sq) G.sq[ci].push(p); return p;
+  const id = G.spare && G.spare.length ? G.spare.pop() : G.players.length, p = { id, n: genName(nat), nat, b: G.day - Math.floor((a + rnd() * .9) * 365.25), pos, ft: pos === 3 || pos === 8 ? 1 : chance(.2) ? 1 : 0, h: Math.round(gauss([190, 178, 188, 178, 183, 180, 177, 175, 175, 184][pos], 4)), c: ci, own: ci, ce: G.season + 2 + ri(0, 1), ab: clamp(ab, 15, 80), pot: clamp(Math.max(ab, pot), 15, 97), bk: 0, byr: 1, ip: ri(1, 7), jy: G.season, hg: ci, w: 0, mor: 70, fit: 100, form: 0, inj: 0, sus: 0, mt: 0, st: [0, 0, 0, 0, 0], role: 0, gen: 1 };
+  p.w = nwage(mktWage(p.ab, lg(c).country === 'England' ? lg(c).tier : 3, a)); G.players[id] = p; if (G.sq) G.sq[ci].push(p); return p;
 }
 function fillSquad(c, target) {
   const l = lg(c), base = { England: [0, 76, 64, 55, 49, 42][l.tier] }[l.country] || clamp(l.str - 6, 38, 68);

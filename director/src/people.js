@@ -15,7 +15,7 @@ function settle(ev, p, amt) { for (const q of G.promises) { if (q.st) continue; 
 function duePromises() {
   for (const q of G.promises) if (!q.st && G.day >= q.due) {
     if (q.k === 'pos') endPromise(q, posOf(G.club) <= q.n); else if (q.k === 'mins') { const p = P(q.pid); if (p.own !== G.club) { q.st = 1; continue; } endPromise(q, p.st[4] - q.s0 >= q.n || p.inj > G.day - 30); }
-    else if (q.k === 'nosell') { q.st = 1; bump({ coach: 3 }); } else if (q.k === 'pts') { const t = lg(me()).tab[G.club]; endPromise(q, t[6] - q.s0 >= q.n); } else endPromise(q, 0);
+    else if (q.k === 'path') { const p = P(q.pid); if (p.own !== G.club) { q.st = 1; continue; } endPromise(q, (q.got || 0) + p.st[4] >= q.n); } else if (q.k === 'nosell') { q.st = 1; bump({ coach: 3 }); } else if (q.k === 'pts') { const t = lg(me()).tab[G.club]; endPromise(q, t[6] - q.s0 >= q.n); } else endPromise(q, 0);
   }
 }
 
@@ -68,7 +68,7 @@ function mood(p) { // where his morale is heading, and why
   if (trait(p, 1) > 14 && p.ab > me().lvl + 5) { t -= 7; why.push('thinks he should be at a bigger club'); } if (p.want) { t -= 10; why.push('wants to leave'); } if (p.settle > G.day) { t -= 5; why.push('still settling in'); } return [clamp(t, 5, 95), why];
 }
 function weekly() {
-  checkAch();
+  checkAch(); playU18();
   const c = me(), k = coach(), sq = squad(G.club), last5 = G.mine.slice(-5); G.form5 = last5.length ? (sum(last5.map(m => m.pts)) - sum(last5.map(m => m.e))) * 1.3 : 0;
   const wb = wages(G.club) + coachWage(k || { q: 45 }); post('Wages', -wb * 1); for (const p of sq) { const [t] = mood(p); p.mor += (t - p.mor) * .16; if (p.cv) p.cv *= .955; if (p.form > 1.2 && p.cv < 0) p.cv += .6; }
   const top = sq.slice().sort((a, b) => b.ab - a.ab).slice(0, 20); G.room += (avg(top.map(p => p.mor)) - G.room) * .3; if (sq.filter(p => age(p) > 20).length > 28) G.room -= .5;
@@ -94,7 +94,7 @@ function hireCoach(id, comp) {
 function aiHire(c) { const f = G.coaches.filter(k => k.c < 0 && !k.interim && Math.abs(k.q - c.lvl) < 9 && G.day - k.out > 20); const e = edge(c.id, PPL), two = f.length && chance(Math.abs(e) * .16) ? [pick(f), pick(f)].sort((a, b) => (b.q - a.q) * e) : f, k = f.length ? two === f ? pick(f) : two[0] : mkCoach(genName(natOf(c)), pick(Object.keys(STYLES)), clamp(c.lvl + gauss(0, 3), 25, 95), -1); k.c = c.id; k.since = G.day; k.ce = G.season + 3; c.coach = k.id; return k; }
 function aiCoaches() { const m = dt(G.day).getUTCMonth(); if (m === 5 || m === 6 || m === 7) return; for (const l of G.leagues) { if (l.r < 9) continue; const o = order(l), e = ranked(l); for (const ci of l.clubs) { if (ci === G.club) continue; const c = C(ci), k = G.coaches[c.coach]; if (!k || G.day - k.since < 100) continue; const gap = o.indexOf(ci) - e.indexOf(ci); if (gap > 5 && chance(.012 * (gap - 4) * (1 - edge(ci, PPL) * .06))) { k.c = -1; k.out = G.day; const n = aiHire(c); if (l.country === 'England') news(`${c.s} sack ${k.n}`, `${n.n} takes over with the club ${ord(o.indexOf(ci) + 1)}.`); } } } }
 function monthly() {
-  const c = me(), t = TIER[lg(c).tier], rv = G.fin.rv; post('Broadcast income', rv.tv / 12); post('Commercial income', rv.com / 12); post('Owner funding', G.fin.fund / 12); post('Running costs', -(rv.all * t.ops + deptRun(c)) / 12); develop();
+  const c = me(), t = TIER[lg(c).tier], rv = G.fin.rv; post('Broadcast income', rv.tv / 12); post('Commercial income', rv.com / 12); post('Owner funding', G.fin.fund / 12); post('Running costs', -(rv.all * t.ops + deptRun(c)) / 12); post('Academy recruitment', -acCost() / 12); develop();
   if (G.proj && G.day >= G.proj.due) { const j = G.proj; G.proj = null; mark(j.k === 'stand' ? 'stand' : c.dep[j.k] >= 4 ? 'dept' : 'built'); if (j.k === 'stand') { c.cap += j.seats; c.att = Math.min(c.cap, Math.round(c.att + j.seats * .75)); G.fin.rv = revenue(c, G.obj ? G.obj.pos : 10); mail('club', 'The new stand is open', `${j.seats.toLocaleString('en-GB')} more seats. The first week is a sell-out. The other weeks are up to you.`); bump({ fans: 5 }); } else { c.dep[j.k] = Math.min(5, c.dep[j.k] + 1); if (j.k === 'scouting') hireScouts(); mail('club', `${DEPTS[j.k].n} upgraded`, `Now level ${c.dep[j.k]} of 5. ${DEPTS[j.k].d}.`); } }
 }
 const deptRun = c => sum(Object.keys(DEPTS).map(k => [0, 0, .004, .009, .016, .026][c.dep[k]])) * G.fin.rv.all * .5;

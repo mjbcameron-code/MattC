@@ -35,7 +35,7 @@ function startSeason(first) {
     const t = G.euroNext[id].slice(); const pots = t.sort((a, b) => C(b).lvl - C(a).lvl); const tab = {}; pots.forEach(c => tab[c] = blank());
     return { id, n, days: w.map(x => wk(x, 4)), tab, md: swiss(pots, w.length), k: 0, ko: null, koDays: [[28, 29], [31, 32], [35, 36], [38, 39], [43]], hist: [] };
   });
-  G.po = null; G.mine = []; G.last = null; G.used = {}; G.promises = G.promises.filter(p => p.keep);
+  G.po = null; G.mine = []; G.last = null; G.used = {}; G.promises = G.promises.filter(p => p.keep && !p.st);
   for (const c of G.clubs) { c.lvl = lvl(c.id); c.sp = 0; c.got = 0; }
   parAll();
 }

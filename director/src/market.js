@@ -47,7 +47,7 @@ function blocked(p, type) { // the reason you cannot even ask, or ''
   if (p.own === G.club) return 'He is already yours.'; if (liveDeal(p.id)) return 'Talks are already open.';
   if (type !== 'free' && !inWindow()) return 'The window is shut.'; if (p.own !== p.c) return `He is on loan at ${C(p.c).s}. Come back in the summer.`;
   if (p.jwin === winKey()) return 'He has only just moved.'; if (type === 'buy' && chIs('nofee')) return 'Your challenge: no transfer fees.'; if (G.embargo && type === 'buy') return 'You are under a transfer embargo: loans and free agents only.';
-  if (squad(G.club).length >= 34) return 'The squad list is full. Move someone on first.'; if ((G.snub || {})[p.id] > G.day) return 'They have stopped taking your calls for now.'; return '';
+  if (squad(G.club).filter(p => !inRes(p)).length >= 34) return 'The squad list is full. Move someone on first.'; if ((G.snub || {})[p.id] > G.day) return 'They have stopped taking your calls for now.'; return '';
 }
 const winKey = () => G.season * 2 + (G.day > sday(12, 1) ? 1 : 0);
 function bid(pid, o) {
@@ -165,14 +165,14 @@ function release(p) { const cost = p.w * 26 * Math.max(.5, yrsLeft(p) + .5); pos
 function freeAgent(p) { p.own = -1; p.lw = undefined; p.bk = 0; moveTo(p, -1); p.fa = G.day; p.tl = 0; p.cv = 0; p.adds = p.so = undefined; }
 
 // ---------- everyone else's transfers ----------
-function poolIndex() { const pp = POS.map(() => []); for (const p of G.players) if (!p.x && p.own === p.c) pp[p.pos].push(p); Object.defineProperty(G, 'pp', { value: pp, writable: true, configurable: true, enumerable: false }); }
+function poolIndex() { const pp = POS.map(() => []); for (const p of G.players) if (!p.x && p.own === p.c && !(p.res && age(p) < 19 && p.ab < 58)) pp[p.pos].push(p); Object.defineProperty(G, 'pp', { value: pp, writable: true, configurable: true, enumerable: false }); }
 function aiShop(c) {
-  const s = squad(c.id); if (s.length >= 31) return; const k = G.coaches[c.coach], slots = FORMS[k ? k.form : '4-3-3'], g = POS.map(() => []); s.forEach(p => g[p.pos].push(p.ab));
+  const s = squad(c.id); if (s.filter(p => age(p) > 20).length >= 27) return; const k = G.coaches[c.coach], slots = FORMS[k ? k.form : '4-3-3'], g = POS.map(() => []); s.forEach(p => g[p.pos].push(p.ab));
   let need = -1, worst = 1e9; for (let i = 0; i < 10; i++) { const n = slots.filter(x => x === i).length; if (!n) continue; const a = g[i].sort((x, y) => y - x); const q = (a[n - 1] ?? c.lvl - 14) + (a.length < n + 1 ? -4 : 0) + rnd() * 5; if (q < worst) { worst = q; need = i; } }
   if (need < 0 || worst > c.lvl + 2 && s.length > 23) return; let best = null, bs = 0; const pool = G.pp[need];
   for (let i = 0, look = 26 + edge(c.id, REC) * 1.6; i < look; i++) { // a sharper director sees more players
     const p = pool[Math.floor(rnd() * pool.length)]; if (!p || p.own === c.id || p.jwin === winKey() || p.x || p.own !== p.c) continue; if (p.ab < c.lvl - 5 || p.ab > c.lvl + 7) continue;
-    const price = p.c < 0 ? 0 : value(p) * (rankIn(p) < 6 ? 1.45 : 1.1) * (p.tl ? .8 : 1) * leaguePremium(c); if (price > c.bud * .8) continue; if (p.c >= 0 && p.own !== G.club && squad(p.c).length < 19) continue;
+    const price = p.c < 0 ? 0 : value(p) * (rankIn(p) < 6 ? 1.45 : 1.1) * (p.tl ? .8 : 1) * leaguePremium(c); if (price > c.bud * .8) continue; if (p.c >= 0 && p.own !== G.club && seniors(p.c) < 19) continue;
     if (interest(p, c.id, 2) < 48) continue; const sc = p.ab - worst + (p.pot - p.ab) * .3 - Math.max(0, age(p) - 28) * .9 - price / (c.bud + 1) * 3; if (sc > bs) { bs = sc; best = [p, price]; }
   }
   if (!best) return; const [p, price] = best; if (p.own === G.club) { incoming(p, c); return; }
