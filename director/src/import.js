@@ -82,8 +82,12 @@ function readPack(files, wantYear) { // files: name -> bytes. Returns a database
   function dayMonth(d) { const t = new Date(Date.UTC(2001, 0, 1 + clamp(d, 0, 364))); return (t.getUTCMonth() + 1) * 100 + t.getUTCDate(); }
   return { nat, leagues, clubs, players, coaches: spare.sort((a, b) => b.ca - a.ca).slice(0, 40).map(k => [k.n, k.st, Math.round(scale(k.ca))]), year: base, from, pack: 1 };
 }
-async function openPack(list) { // one zip, several, or the loose .dat files
-  const out = {}; for (const f of list) { const b = await f.arrayBuffer(); if (/\.dat$/i.test(f.name)) { if (WANT.has(f.name.toLowerCase())) out[f.name.toLowerCase()] = new Uint8Array(b); continue; } const z = await unzip(b); if (list.length === 1) return z; for (const k in z) out[k.split('/').pop().toLowerCase()] = z[k]; }
+const packName = n => n.split(/[\\/]/).pop().toLowerCase().trim().replace(/( ?\(\d+\)| copy( \d+)?)(?=\.dat)/, '').replace(/(\.dat)\.(txt|bin|dat)$/, '$1'); // browsers and phones rename downloads
+async function openPack(list) { // one zip, several, or the loose .dat files. What a file is comes from its contents, not its name
+  const out = {}; for (const f of list) {
+    const b = await f.arrayBuffer(), h = new Uint8Array(b, 0, Math.min(4, b.byteLength)), n = packName(f.name); if (WANT.has(n)) { out[n] = new Uint8Array(b); continue; }
+    if (h[0] === 0x50 && h[1] === 0x4b) { const z = await unzip(b); if (list.length === 1) return z; for (const k in z) out[k.split('/').pop().toLowerCase()] = z[k]; } else if (list.length === 1) throw Error(`${f.name} is not a zip or one of the files this needs.`);
+  }
   return out;
 }
 // "October 2026 Data Update" starts in 2026; a spring release belongs to the season already under way
