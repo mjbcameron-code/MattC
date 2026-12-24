@@ -4,7 +4,7 @@ function newGame(clubIdx, opts = {}) {
   G = { v: 1, rng: (opts.seed ?? Math.floor(Math.random() * 2 ** 31)) | 0, day: 0, season: DB.year || 2025, base: DB.year || 2025, n0: DB.players.length, pack: DB.pack || 0, club: clubIdx, infl: 1, diff: opts.diff ?? 1, name: opts.name || 'The Director',
     kn: {}, short: [], scouts: [], deals: [], bids: [], inbox: [], news: [], promises: [], msgId: 1, transfers: [], win: [0, 0], used: {},
     career: { rep: 40, start: DB.year || 2025, seasons: [], trophies: [], jobs: [], sacked: 0, profit: 0 }, over: false };
-  NAMES = null; G.nat = DB.nat.slice();
+  if (opts.me) { G.me = mkMe(opts.me); G.name = G.me.n; } NAMES = null; G.nat = DB.nat.slice();
   G.leagues = DB.leagues.map(l => ({ id: l[0], n: l[1], country: l[2], tier: l[3], str: l[4], clubs: [], tab: {}, last: [] }));
   G.clubs = DB.clubs.map((c, i) => ({ id: i, n: c[0], s: c[1], lg: c[2], cap: c[3], att: c[4], col: c[5], style: c[7], coach: -1, dep: {}, seasonTr: 0 }));
   G.coaches = [];

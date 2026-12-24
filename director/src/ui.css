@@ -77,3 +77,20 @@ h3.pad{padding:4px 16px 8px}
 .axg{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px 28px}
 .px{padding:10px 0;border-top:1px solid #ffffff14}.pxv{min-width:64px;text-align:center;font-size:20px}
 .ycg{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:0 20px}.ycg .sc{max-height:300px;overflow:auto}
+.home.mk{grid-template-rows:minmax(150px,24vh) auto}
+.wz{display:grid;grid-template-columns:290px minmax(0,1fr);gap:30px;align-items:start;margin-top:14px}.wz aside{position:sticky;top:16px}.wz h2{font-size:28px}
+.pass{position:relative;background:#f4f7f6;color:#10242a;border-radius:12px;padding:30px 14px 14px;box-shadow:0 6px 0 #071b20}.pass .hole{position:absolute;top:10px;left:50%;width:54px;height:10px;margin-left:-27px;border-radius:5px;background:var(--bg)}
+.pass .ph{border-radius:6px;overflow:hidden;display:grid;justify-items:center;align-items:end;height:220px}.pass .ph svg{height:210px;display:block;margin-bottom:-2px}
+.pass .nm{background:#ffe773;margin:12px -14px;padding:8px 14px}.pass .nm b{display:block;font:700 25px/1.1 "Barlow Semi Condensed",sans-serif;overflow-wrap:anywhere}.pass .nm span{font-size:14px}.pass dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:0;font-size:15px}.pass dt{color:#4a636a}.pass dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.dots{display:flex;gap:4px;margin-bottom:18px}.dots button{flex:1;background:none;border-radius:0;border-top:4px solid var(--line);font-size:14px;padding:6px 2px;color:var(--dim);text-align:left;line-height:1.15}.dots button.on{border-color:var(--hi);color:var(--ink)}.dots button.done{border-color:var(--good)}
+.fld{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}.fld .w{grid-column:1/-1}.fld label>*{margin-top:4px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:8px;margin-bottom:14px}.card{text-align:left;font-weight:400;padding:12px 14px;display:flex;flex-direction:column;justify-content:flex-start;gap:4px;background:var(--pan);border:3px solid transparent}.card b{font-size:19px}.card span{color:var(--dim);line-height:1.35}.card.on{border-color:var(--hi);background:var(--pan2)}
+.fx{list-style:none;margin:6px 0 0;padding:0;line-height:1.45}.card .fx{font-size:15px}
+.sws{display:flex;flex-wrap:wrap;gap:8px}.sw{width:44px;height:44px;border-radius:50%;padding:0;border:3px solid var(--bg);box-shadow:0 0 0 1px var(--line)}.sw:hover{opacity:.85}.sw.on{box-shadow:0 0 0 4px var(--hi)}
+.ths{display:flex;flex-wrap:wrap;gap:6px}.ths button{width:84px;padding:4px 2px 6px;border:3px solid transparent;background:var(--pan)}.ths button.on{border-color:var(--hi)}.ths svg{width:62px;display:block;margin:auto}.ths small{display:block;font-size:13px;line-height:1.1;font-weight:400;margin-top:3px}
+.wnav{margin-top:20px}.wnav .go{min-width:190px;font-size:18px}
+.mec{display:flex;gap:16px;align-items:center}.mec p{margin-bottom:8px}.av{flex:none;width:92px;height:100px;border-radius:6px;background:#9fc4cb;overflow:hidden;padding:0}.av svg{width:100%;height:100%;display:block}header .av{width:42px;height:46px;min-height:0;border-radius:4px;box-shadow:0 0 0 2px #ffffff66}
+.pv{display:grid;grid-template-columns:260px 1fr;gap:22px;align-items:start}
+@media(max-width:820px){.wz,.pv{grid-template-columns:minmax(0,1fr);gap:16px}.wz aside{position:static}.wz .pass,.pv .pass{display:grid;grid-template-columns:104px 1fr;gap:0 12px;padding:24px 10px 10px}.wz .ph,.pv .ph{height:120px;grid-row:1/3}.wz .ph svg,.pv .ph svg{height:116px}.wz .nm,.pv .nm{margin:0 -10px 6px 0;padding:6px 10px}.wz .nm b,.pv .nm b{font-size:21px}.pass dl{font-size:14px;align-content:start}
+.dots button{font-size:0;min-height:26px;padding:0}.dots button.on{flex:3;font-size:14px;padding-top:4px}.cards{grid-template-columns:minmax(0,1fr)}.ths{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.ths button{width:auto}.wnav .go{flex:1}header .av{width:34px;height:38px}}
+@media(max-width:460px){.fld{grid-template-columns:minmax(0,1fr)}.mec{align-items:flex-start}}

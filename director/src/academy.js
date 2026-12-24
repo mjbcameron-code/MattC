@@ -56,7 +56,7 @@ function newProspects() { // the names your recruiters bring back each November
   mail('academy', `${A_.pros.length} teenagers your recruiters like`, `They will all pick a club on ${fdate(sday(5, 14), 2)} and join it in the summer. You can go after ${maxChase()}. ${t.n}, ${POSN[t.pos].toLowerCase()}, is the pick of them. Also interested: ${rivN(t.riv[0])}.`, { acad: 1 });
 }
 const rivN = ci => dirOf(ci) ? `${dirOf(ci).n} at ${C(ci).s}` : C(ci).s;
-const pull = x => me().ar + (x.loc ? 7 : 0) + x.up + (x.path ? 7 : 0) + ax('y') * .06 - ax('d') * .03 + (coach() ? (coach().youth - 11) * .5 : -3), rpull = ci => C(ci).ar + edge(ci, YTH) * 1.2;
+const pull = x => me().ar + (x.loc ? 7 : 0) + x.up + (x.path ? 7 : 0) + ax('y') * .06 - ax('d') * .03 + (coach() ? (coach().youth - 11) * .5 : -3) + pf('kid'), rpull = ci => C(ci).ar + edge(ci, YTH) * 1.2;
 const winP = x => x.riv.reduce((p, r) => p * 1 / (1 + Math.exp(-(pull(x) - rpull(r)) / 5)), 1);
 const oddsW = p => p > .75 ? 'Strong favourites' : p > .55 ? 'Ahead' : p > .4 ? 'Too close to call' : p > .2 ? 'Behind' : 'Long shot';
 function chase(id) { const x = G.ac.pros.find(x => x.id === id); if (!x || x.done) return ''; if (x.on) { x.on = 0; x.path = 0; return ''; } if (chased().length >= maxChase()) return `Your staff can only chase ${maxChase()} at once.`; x.on = 1; return ''; }

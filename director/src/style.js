@@ -35,10 +35,10 @@ function pxSet(k, up) { const o = G.px[k], n = clamp(o + up * 5, 60, 150); if (n
 const AGS = [['Harbourline Sports', 'Dex Marlowe', 'Charming, always between flights'], ['Two Rivers Management', 'Petra Lindqvale', 'Precise, reads every clause twice'], ['Goldfinch Football', 'Tobias Renwicke', 'Loves a deadline and a headline'], ['Copperfield Lane', 'Imogen Strake', 'Loyal clients, long memory'], ['Northgate Eleven', 'Baz Tolliver', 'Loud, usually bluffing'], ['Meridian Player Care', 'Sunniva Achterberg', 'Puts the family first and means it'], ['Blackthorn Partners', 'Conrad Vesey', 'Expensive, and worth it about half the time'], ['Kestrel & Rowe', 'Odette Rowe', 'Specialises in young players']];
 const agOf = p => Math.floor(hash(p.id, 777) * AGS.length), agRel = p => G.ag ? G.ag[agOf(p)] : 50, agBump = (i, v) => { G.ag[i] = clamp(G.ag[i] + v, 0, 100); };
 const dRel = r => r.me ?? 50, dBump = (r, v) => { if (r) r.me = clamp(dRel(r) + v, 0, 100); }, relW = v => v > 78 ? 'Close ally' : v > 62 ? 'Friendly' : v > 42 ? 'Professional' : v > 24 ? 'Cool' : 'Hostile';
-const relAsk = p => { const r = dirOf(p.own); return (r ? (1 - (dRel(r) - 50) * .0016) * (r.fav > G.day ? .92 : 1) : 1) * (1 + ax('d') * .0004); }; // what a selling club wants from you in particular
-const relWage = p => 1 - (agRel(p) - 50) * .0018 + ax('d') * .0003;
-const relInt = p => (agRel(p) - 50) * .07 + (age(p) < 22 ? ax('y') * .05 : age(p) > 24 ? ax('m') * .03 - ax('y') * .02 : 0) + clamp(fac('training'), -2, 3) * 1.2;
-const callsLeft = () => 3 - G.tk.calls;
+const relAsk = p => { const r = dirOf(p.own); return (r ? (1 - (dRel(r) - 50) * .0016) * (r.fav > G.day ? .92 : 1) : 1) * (1 + ax('d') * .0004 + pf('ask')); }; // what a selling club wants from you in particular
+const relWage = p => 1 - (agRel(p) - 50) * .0018 + ax('d') * .0003 + pf('wage');
+const relInt = p => (agRel(p) - 50) * .07 + (age(p) < 22 ? ax('y') * .05 : age(p) > 24 ? ax('m') * .03 - ax('y') * .02 : 0) + clamp(fac('training'), -2, 3) * 1.2 + pfInt(p);
+const callsMax = () => 3 + pf('calls'), callsLeft = () => callsMax() - G.tk.calls;
 function callDir(id, k) { // what you can do with another director on the phone
   const r = R(id), wk_ = G.day - (r.cl ?? -99) < 21; if (callsLeft() < 1) return 'That is enough phone calls for one week.'; if (wk_ && k !== 'dig') return `You spoke to ${r.n} recently. Give it a few weeks.`; const v = dRel(r), c = r.c >= 0 ? C(r.c).s : 'out of work';
   if (k === 'info' && v < 42) return 'They are not going to share anything with you.'; if (k === 'fav' && (v < 60 || r.c < 0)) return 'You do not know them well enough to ask that.'; if (k === 'off' && r.c < 0) return 'They have no club to call off.'; G.tk.calls++; r.cl = G.day;

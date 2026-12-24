@@ -28,6 +28,16 @@ Open `index.html` in a browser. There is nothing to install and no server. The g
 - **Facilities** (Club, Facilities): scouting, data, medical, training ground, matchday and fans, academy, and the stand.
 - **Contacts** (Market, Contacts): eight invented agencies share every player, and the other directors remember how you treat them. Three phone calls a week.
 
+## Your director
+
+A new player makes a director first: name, age, birthplace, childhood club, a face drawn from parts, a background, a character, a way of building a squad and a taste in tactics. It is kept for the next career.
+
+- Every choice has something for and against it, and the text is built from the numbers in `src/profile.js`, so it always says what it does.
+- Backgrounds set how owners, coaches, dressing rooms, fans, media, agents and other directors start with you, and some change what you know or pay.
+- Players from your own country are better known to you and keener. Your childhood club loves you quicker and forgives you slower.
+- A head coach who likes the same football gets on with you. One who does not needs winning over.
+- Careers from before this existed can add a profile from Club, Career.
+
 ## Who would come, and what you know
 
 - **Interest** compares where a player belongs with where the club is, then weighs how big a step down it is from his current club. Not playing, being unhappy or listed, a short contract and age all soften the step down. Loans are easier. Agents, reputation and style help at the margin, but they cannot bring a star to a small club. Rival clubs follow the same rules.

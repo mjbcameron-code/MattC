@@ -159,7 +159,7 @@ function know(p) { // 0-100. Your own players are an open book; everyone else st
   if (ours(p)) return 100;
   const c = p.c >= 0 ? C(p.c) : null, d = me().dep;
   let k = 4 + d.scouting * 2 + d.data * 2;
-  if (!c) k += 4; else k += (c.lg === me().lg ? 14 : isEng(c) ? 8 : clamp((lg(c).str - 50) * .2, 0, 8)) + clamp((c.rep - 66) * 1.1, 0, 30); // everybody sees the big clubs on television
+  if (!c) k += 4; else k += (c.lg === me().lg ? 14 : isEng(c) ? 8 : clamp((lg(c).str - 50) * .2, 0, 8)) + clamp((c.rep - 66) * 1.1, 0, 30); k += pfKnow(p, c); // everybody sees the big clubs on television
   return clamp(Math.max(k, G.kn[p.id] || 0), 0, 97);
 }
 function est(p, what = 'ab') { // [low, high] the department would put in a report

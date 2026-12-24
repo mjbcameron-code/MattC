@@ -153,7 +153,7 @@ function loanTakers(p) { return G.clubs.filter(c => isEng(c) && c.id !== G.club 
 // ---------- selling ----------
 function incoming(p, c, k = 1) {
   if (['BRA1', 'ARG1', 'JAP1', 'RSK1', 'MEXA'].includes(lg(c).id) && G.nat[p.nat] !== lg(c).country) return;
-  if (G.bids.some(b => b.pid === p.id && b.stage === 'open')) return; const v = value(p), want = clamp(.95 + rnd() * .5 + (p.ab - c.lvl) * .03, .8, 1.7) * (p.tl ? .82 : 1) * leaguePremium(c), max = nice(Math.min(v * want * k * (1 + ax('d') * .0006), c.bud * .95)); if (max < v * .5) return;
+  if (G.bids.some(b => b.pid === p.id && b.stage === 'open')) return; const v = value(p), want = clamp(.95 + rnd() * .5 + (p.ab - c.lvl) * .03, .8, 1.7) * (p.tl ? .82 : 1) * leaguePremium(c), max = nice(Math.min(v * want * k * (1 + ax('d') * .0006 + pf('sell')), c.bud * .95)); if (max < v * .5) return;
   const fee = nice(max * (.68 + rnd() * .2 - edge(c.id, BUY) * .012)), b = { id: G.msgId++, pid: p.id, from: c.id, fee, max, pat: 3, stage: 'open', exp: Math.min(G.day + 7, windowEnd() > 0 ? windowEnd() : G.day + 7), log: [[G.day, C(c.id).s, `offer ${money(fee)}`]] };
   G.bids.unshift(b); mail('bid', `${c.s} bid ${money(fee)} for ${sur(p)}`, '', { bid: b.id }); return b;
 }
