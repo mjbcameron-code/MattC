@@ -175,10 +175,22 @@ function aiShop(c) {
     if (interest(p, c.id, 2) < 48) continue; const sc = p.ab - worst + (p.pot - p.ab) * .3 - Math.max(0, age(p) - 28) * .9 - price / (c.bud + 1) * 3; if (sc > bs) { bs = sc; best = [p, price]; }
   }
   if (!best) return; const [p, price] = best; if (p.own === G.club) { incoming(p, c); return; }
+  if (p.rb) return; if (p.c >= 0 && G.short.includes(p.id) && G.day < windowEnd() - 3) { p.rb = 1; (G.rb ||= []).push([p.id, c.id, G.day + 3, price, p.own]); mail('deal', `${c.s} have bid for ${sur(p)}`, `He is on your shortlist. ${C(p.own).s} are thinking about it. You have about three days to get your own offer agreed and signed, or watch him go.`, { pid: p.id }); return; }
   const d = G.deals.find(d => d.pid === p.id && !['dead', 'done'].includes(d.stage)); transfer(p, c.id, nice(price * (.9 + rnd() * .3)), { y: age(p) > 30 ? 2 : 4, w: nwage(Math.max(p.w * 1.05, mktWage(p.ab, isEng(c) ? lg(c).tier : 2, age(p)))) });
   if (d) { d.stage = 'dead'; mail('deal', `Beaten to ${sur(p)}`, `${p.n} has signed for ${c.s} while you were still talking.`, { pid: p.id }); }
 }
+function rivalBids() { // shortlisted players do not vanish without a warning
+  for (const r of (G.rb || []).filter(r => G.day >= r[2])) { const p = P(r[0]); p.rb = 0; if (p.x || p.own !== r[4] || p.c !== p.own || p.jwin === winKey()) continue; if (chance(.25)) { mail('deal', `${sur(p)} stays put, for now`, `${C(r[4]).s} turned ${C(r[1]).s} down. They now know what he is worth.`, { pid: p.id }); continue; }
+    transfer(p, r[1], nice(r[3] * (.9 + rnd() * .3)), { y: age(p) > 30 ? 2 : 4, w: nwage(Math.max(p.w * 1.05, mktWage(p.ab, isEng(C(r[1])) ? lg(C(r[1])).tier : 2, age(p)))) }); G.short = G.short.filter(i => i !== p.id); const d = G.deals.find(d => d.pid === p.id && !['dead', 'done'].includes(d.stage)); if (d) d.stage = 'dead'; mail('deal', `${sur(p)} signs for ${C(r[1]).s}`, d ? 'You were still talking.' : 'One to cross off the shortlist.', { pid: p.id }); }
+  if (G.rb) G.rb = G.rb.filter(r => G.day < r[2]);
+}
+function suggest(pos, n = 4) { // your staff's shopping list: only as good as what they know
+  const L = me().lvl, b = Math.max(G.fin.bud, 1), room = Math.max(wageRoom(), 0), out = [];
+  for (const p of G.players) { if (p.x || p.own === G.club || p.c !== p.own || p.ab < L - 7 || p.ab > L + 12 || posFit(p, pos) < .95 || know(p) < 25 && hash(p.id, G.season) > me().dep.scouting * .16) continue; const q = estMid(p), g = p.c < 0 ? [0, 0] : guide(p), m = (g[0] + g[1]) / 2; if (q < L - 3 || m > b * 1.05 || p.w > Math.max(room, 1) * 1.15 || interest(p, G.club, fairRole(p)) < 48 || p.jwin === winKey()) continue; out.push([p, q + (age(p) < 24 ? (estMid(p, 'pot') - q) * .3 : 0) - Math.max(0, age(p) - 28) * .8 - m / b * 3, m]); }
+  return out.sort((a, b) => b[1] - a[1]).slice(0, n);
+}
 function marketDay() {
+  rivalBids();
   if (!G.pp) poolIndex(); const last = G.day === windowEnd(), n = last ? 90 : G.day > windowEnd() - 7 ? 46 : 26; for (let i = 0; i < n; i++) { const c = pick(G.clubs); if (c.id !== G.club) aiShop(c); }
   // clubs looking at your players
   for (const p of squad(G.club)) { if (p.own !== G.club || p.jwin === winKey()) continue; const pr = p.tl ? .075 : p.want ? .03 : .0045 * clamp(1 + (p.ab - me().lvl) * .22 + (age(p) < 24 ? (p.pot - p.ab) * .05 : 0), .1, 4) * (last ? 2 : 1); if (!chance(pr)) continue;

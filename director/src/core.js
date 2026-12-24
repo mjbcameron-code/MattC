@@ -76,11 +76,11 @@ function hash(a, b) { // fixed 0..1 value for a pair of whole numbers
 }
 function wpick(items, w) { let t = 0; const ws = items.map(x => { const v = Math.max(0, w(x)); t += v; return v; }); let r = rnd() * t; for (let i = 0; i < items.length; i++) { r -= ws[i]; if (r <= 0) return items[i]; } return items[items.length - 1]; }
 
-// ---------- dates: day 0 is 1 July 2025 ----------
-const D0 = Date.UTC(2025, 6, 1), DAY = 864e5;
+// ---------- dates: day 0 is 1 July of the first season ----------
+const DB0 = DB, DAY = 864e5, D0 = () => Date.UTC(G && G.base || 2025, 6, 1); // DB0 is the built-in database, DB the one new games use
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const dayOf = (y, m, d) => Math.round((Date.UTC(y, m - 1, d) - D0) / DAY);
-const dt = day => new Date(D0 + day * DAY);
+const dayOf = (y, m, d) => Math.round((Date.UTC(y, m - 1, d) - D0()) / DAY);
+const dt = day => new Date(D0() + day * DAY);
 const fdate = (day, wd) => { const d = dt(day); return (wd ? WD[d.getUTCDay()] + ' ' : '') + d.getUTCDate() + ' ' + MON[d.getUTCMonth()] + (wd === 2 ? '' : ' ' + d.getUTCFullYear()); };
 const seasonName = (y = G.season) => y + '/' + String((y + 1) % 100).padStart(2, '0');
 const sday = (m, d) => dayOf(m >= 7 ? G.season : G.season + 1, m, d);
@@ -114,6 +114,7 @@ const windowEnd = () => G.day <= G.win[0] ? G.win[0] : G.day <= G.win[1] ? G.win
 
 // ---------- player maths ----------
 function attrs(p) {
+  if (p.at) { const d = (p.ab - p.a0) * .172; return p.at.map((v, i) => clamp(Math.round(v + d - (i === 0 && p.pos && age(p) > 31 ? (age(p) - 31) * .5 : 0)), 1, 20)); } // an imported pack brings its own
   const base = p.ab * .172 + .6, off = AOFF[p.pos];
   return off.map((o, i) => {
     let v = base + o * (.55 + p.ab / 220) + (hash(p.id, i) - .5) * 5.2;
@@ -132,14 +133,14 @@ function styleFit0(p, st) {
   for (const i of w) { s += (hash(p.id, i) - .5) * 2; if (i === 3 && p.h) s += (p.h - 183) * .05; if (i === 0 && age(p) > 30) s -= .15; }
   return clamp(s / 1.7, -1, 1);
 }
-const trait = (p, i) => Math.round(1 + hash(p.id, 100 + i) * 19); // 0 professionalism 1 ambition 2 loyalty 3 adaptability 4 temperament 5 consistency
+const trait = (p, i) => p.tr ? p.tr[i] : Math.round(1 + hash(p.id, 100 + i) * 19); // 0 professionalism 1 ambition 2 loyalty 3 adaptability 4 temperament 5 consistency
 const raw = ab => Math.pow(10, (ab + 27.2) / 14.7) * .87;
 function value(p) {
   const a = age(p), up = a < 26 ? clamp((26 - a) * .065, 0, .58) : 0;
   const dn = a < 28 ? 1 : p.pos === 0 ? 1 + (a - 27) * .16 : [1.1, 1.3, 1.7, 2.3, 3.1, 4.3, 6, 8.5][a - 28] || 12;
   let v = Math.pow(raw(p.ab), 1 - up) * Math.pow(raw(p.pot), up) / dn;
   if (p.pos === 0) v /= 1.9;
-  const left = p.ce - (G.day + 182) / 365.25 - 2025 + .5; // years to 30 June of the end year, roughly
+  const left = p.ce - (G.day + 182) / 365.25 - (G.base || 2025) + .5; // years to 30 June of the end year, roughly
   v *= p.c < 0 ? .5 : left > 2.6 ? 1.12 : left > 1.6 ? 1 : left > .7 ? .72 : .42;
   return nice(Math.max(v, 1e4) * (G.infl || 1));
 }

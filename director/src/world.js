@@ -1,10 +1,10 @@
 'use strict';
 // ---------- building the world and its economy ----------
 function newGame(clubIdx, opts = {}) {
-  G = { v: 1, rng: (opts.seed ?? Math.floor(Math.random() * 2 ** 31)) | 0, day: 0, season: 2025, club: clubIdx, infl: 1, diff: opts.diff ?? 1, name: opts.name || 'The Director',
+  G = { v: 1, rng: (opts.seed ?? Math.floor(Math.random() * 2 ** 31)) | 0, day: 0, season: DB.year || 2025, base: DB.year || 2025, n0: DB.players.length, pack: DB.pack || 0, club: clubIdx, infl: 1, diff: opts.diff ?? 1, name: opts.name || 'The Director',
     kn: {}, short: [], scouts: [], deals: [], bids: [], inbox: [], news: [], promises: [], msgId: 1, transfers: [], win: [0, 0], used: {},
-    career: { rep: 40, start: 2025, seasons: [], trophies: [], jobs: [], sacked: 0, profit: 0 }, over: false };
-  G.nat = DB.nat.slice();
+    career: { rep: 40, start: DB.year || 2025, seasons: [], trophies: [], jobs: [], sacked: 0, profit: 0 }, over: false };
+  NAMES = null; G.nat = DB.nat.slice();
   G.leagues = DB.leagues.map(l => ({ id: l[0], n: l[1], country: l[2], tier: l[3], str: l[4], clubs: [], tab: {}, last: [] }));
   G.clubs = DB.clubs.map((c, i) => ({ id: i, n: c[0], s: c[1], lg: c[2], cap: c[3], att: c[4], col: c[5], style: c[7], coach: -1, dep: {}, seasonTr: 0 }));
   G.coaches = [];
@@ -13,9 +13,9 @@ function newGame(clubIdx, opts = {}) {
   // thin lower-league squads in the source are topped up with invented academy players
   for (const c of G.clubs) { const target = lg(c).country === 'England' ? 21 : 18; if (squad(c.id).length < target) fillSquad(c, target); }
   for (const c of G.clubs) setupClub(c);
-  DB.clubs.forEach((d, i) => { const c = C(i); c.coach = mkCoach(d[6] || genName(natOf(c)), c.style, clamp(c.lvl + gauss(0, 2.5), 25, 97), i).id; });
+  DB.clubs.forEach((d, i) => { const c = C(i); c.coach = mkCoach(d[6] || genName(natOf(c)), c.style, clamp(d[9] || c.lvl + gauss(0, 2.5), 25, 97), i).id; });
   const st = c => c.coach >= 0 && G.coaches[c.coach];
-  for (const [n, s, q] of [['Pep Guardiola', 'possession', 96], ['Mikel Arteta', 'possession', 92], ['Unai Emery', 'counter', 90], ['Arne Slot', 'possession', 91], ['Kieran McKenna', 'possession', 79], ['Eddie Howe', 'press', 87], ['Oliver Glasner', 'counter', 87], ['Andoni Iraola', 'press', 87], ['Nigel Clough', 'possession', 64], ['Dave Challinor', 'press', 66], ['Phil Parkinson', 'direct', 75]]) { const k = G.coaches.find(x => x.n === n); if (k) k.q = q; }
+  if (!DB.pack) for (const [n, s, q] of [['Pep Guardiola', 'possession', 96], ['Mikel Arteta', 'possession', 92], ['Unai Emery', 'counter', 90], ['Arne Slot', 'possession', 91], ['Kieran McKenna', 'possession', 79], ['Eddie Howe', 'press', 87], ['Oliver Glasner', 'counter', 87], ['Andoni Iraola', 'press', 87], ['Nigel Clough', 'possession', 64], ['Dave Challinor', 'press', 66], ['Phil Parkinson', 'direct', 75]]) { const k = G.coaches.find(x => x.n === n); if (k) k.q = q; }
   for (const [n, s, q] of DB.coaches) mkCoach(n, s, q, -1);
   for (let i = 0; i < 14; i++) mkCoach(genName(natIdx('England')), pick(Object.keys(STYLES)), 45 + rnd() * 25, -1);
   G.euroNext = firstEuro();
@@ -28,13 +28,13 @@ function newGame(clubIdx, opts = {}) {
 }
 function mkPlayer(i, d) {
   const b = d[2], [n, nat, , pos, foot, h, ci, ce, ab, pot, book, loan, injp, joined] = d;
-  return { id: i, n, nat, b: dayOf(Math.floor(b / 1e4), Math.floor(b / 100) % 100, b % 100), pos, ft: foot, h, c: ci, own: loan >= 0 ? loan : ci, ce, ab: ab / 10, pot: pot / 10, bk: book * 1e3, byr: Math.max(1, ce - 2025), ip: injp, jy: joined, w: 0, mor: 60 + Math.round(hash(i, 9) * 20), fit: 100, form: 0, inj: 0, sus: 0, mt: 0, st: [0, 0, 0, 0, 0], role: -1 };
+  return { id: i, n, nat, b: dayOf(Math.floor(b / 1e4), Math.floor(b / 100) % 100, b % 100), pos, ft: foot, h, c: ci, own: loan >= 0 ? loan : ci, ce, ab: ab / 10, pot: pot / 10, bk: book * 1e3, byr: Math.max(1, ce - G.base), ip: injp, jy: joined, w: 0, mor: 60 + Math.round(hash(i, 9) * 20), fit: 100, form: 0, inj: 0, sus: 0, mt: 0, st: [0, 0, 0, 0, 0], role: -1, ...(d[14] ? { at: d[14], tr: d[15], a0: ab / 10 } : {}) };
 }
 const natIdx = n => { let i = G.nat.indexOf(n); if (i < 0) { G.nat.push(n); i = G.nat.length - 1; } return i; };
 const natOf = c => natIdx(lg(c).country);
 let NAMES = null;
 function genName(nat) { // mixes first names and surnames already in the database for that country
-  if (!NAMES) { NAMES = {}; for (const d of DB.players) { const a = d[0].split(' '); if (a.length < 2) continue; (NAMES[d[1]] ||= [[], []])[0].push(a[0]); NAMES[d[1]][1].push(a.slice(1).join(' ')); } }
+  if (!NAMES) { NAMES = {}; for (let i = 0; i < (G.n0 || DB.players.length); i++) { const p = G.players[i], d = [p.n, p.nat], a = d[0].split(' '); if (a.length < 2) continue; (NAMES[d[1]] ||= [[], []])[0].push(a[0]); NAMES[d[1]][1].push(a.slice(1).join(' ')); } }
   const k = NAMES[nat] && NAMES[nat][0].length > 15 ? NAMES[nat] : NAMES[G.nat.indexOf('England')];
   return pick(k[0]) + ' ' + pick(k[1]);
 }
@@ -85,6 +85,7 @@ function mkCoach(n, style, q, ci) {
 const coachWage = (k, c = me()) => nwage(clamp(700 * Math.exp((k.q - 45) * .096), 900, 4e5) * (isEng(c) && lg(c).tier === 1 ? 1.3 : 1));
 
 function firstEuro() {
+  if (DB.pack) { const e = { CL: [], EL: [], EC: [] }; for (const l of G.leagues) if (l.tier === 1 && EURO[l.id]) euroSplit(e, l.id, G.clubs.filter(c => G.leagues[c.lg] === l).sort((a, b) => b.lvl - a.lvl).map(c => c.id)); return trimEuro(e); }
   const f = s => G.clubs.find(c => c.s === s).id;
   const e = { CL: ['Liverpool', 'Arsenal', 'Man City', 'Chelsea', 'Newcastle', 'Tottenham'].map(f), EL: ['Aston Villa', 'Nottm Forest'].map(f), EC: [f('Crystal Palace')] };
   for (const l of G.leagues) if (l.country !== 'England' && l.tier === 1 && EURO[l.id]) { const r = G.clubs.filter(c => G.leagues[c.lg] === l).sort((a, b) => b.lvl - a.lvl).map(c => c.id); euroSplit(e, l.id, r); }
@@ -95,7 +96,7 @@ function euroSplit(e, id, r) { const [a, b, c] = EURO[id]; e.CL.push(...r.slice(
 function trimEuro(e) { // always 36 in each: overflow drops down a competition, gaps fill from the best clubs left out
   for (const [k, d] of [['CL', 'EL'], ['EL', 'EC'], ['EC', null]]) {
     const over = e[k].splice(36); if (d) e[d].unshift(...over);
-    if (e[k].length < 36) { const inn = new Set([...e.CL, ...e.EL, ...e.EC]); const rest = G.clubs.filter(c => EURO[lg(c).id] && lg(c).id !== 'E1' && lg(c).tier === 1 && !inn.has(c.id)).sort((a, b) => b.lvl - a.lvl); while (e[k].length < 36 && rest.length) e[k].push(rest.shift().id); }
+    if (e[k].length < 36) { const inn = new Set([...e.CL, ...e.EL, ...e.EC]); const rest = G.clubs.filter(c => EURO[lg(c).id] && lg(c).id !== 'E1' && lg(c).tier === 1 && !inn.has(c.id)).sort((a, b) => b.lvl - a.lvl); while (e[k].length < 36 && rest.length) e[k].push(rest.shift().id); if (e[k].length < 36) { rest.forEach(c => inn.add(c.id)); e[k].forEach(c => inn.add(c)); e[k].push(...G.clubs.filter(c => EURO[lg(c).id.replace(/\d$/, '1')] && !inn.has(c.id)).sort((a, b) => b.lvl - a.lvl).slice(0, 36 - e[k].length).map(c => c.id)); } }
   }
   return e;
 }

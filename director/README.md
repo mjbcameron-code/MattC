@@ -37,3 +37,15 @@ node test/ui.mjs [folder]        # clicks through every screen on desktop and ph
 node test/soak.mjs 4 Bolton      # plays whole seasons in the page, checks save and reload
 node test/bias.mjs sensible 1 4  # finish against expectation, by bot and difficulty
 ```
+
+## Playing on a CM 01/02 data update
+
+The start screen can import a zipped Championship Manager 01/02 Data folder, the same kind of community data update that Boss 01/02 imports. Download one from the Databases section of champman0102.co.uk and choose the zip under "Play with a CM 01/02 data update". You can then pick the first season; ages and contracts shift with it.
+
+- Used from the pack: players, ability and potential, most attributes, personality, positions, contracts, head coaches, clubs, grounds, crowds and colours.
+- Invented by this game: owners, budgets, wages, events. Ability is rescaled division by division so the difficulty matches the built-in squads.
+- It needs five English divisions. Foreign leagues it recognises are added when the pack has them.
+- The pack is read in the browser and kept there. No pack, and nothing derived from one, is in this repository. Those databases are the work of the CM 01/02 community.
+- Tested against mock packs in the 3.9.68 layout (`node test/pack.mjs`), in both known staff record sizes. **Not yet tried on a genuine pack.**
+
+Not affiliated with Boss 01/02, Championship Manager, Football Chairman, or any club, league or player.

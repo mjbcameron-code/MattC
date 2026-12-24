@@ -17,6 +17,7 @@ function step() { // one day, or one session on deadline day
   if (G.day === windowEnd() && (G.dl || 0) < 4) { G.dl = (G.dl || 0) + 1; marketDay(); if (G.dl > 1) for (let i = 0; i < 1; i++) marketDay(); dealsDay(); if (G.dl === 4) mail('deal', 'The window is shut', closing()); return; }
   G.dl = 0; G.day++; const d = dt(G.day), dom = d.getUTCDate(), m = d.getUTCMonth();
   if (m === 6 && dom === 1) return rollover();
+  if (m === 6 && dom === 20) ask('sponsor', {});
   dealsDay(); scoutDay(); duePromises();
   for (const x of G.fin.dues) if (x[0] === G.day) { post('Instalments owed', -x[1]); }
   if (inWindow()) marketDay(); if (dom === 1) monthly(); if (d.getUTCDay() === 1) weekly(); if (G.over) return;
@@ -57,9 +58,10 @@ function rollover() {
   const st = squad(G.club).filter(p => p.st[0] > 14).sort((a, b) => b.st[3] / b.st[0] - a.st[3] / a.st[0])[0]; if (st) sm.best = [st.n, +(st.st[3] / st.st[0]).toFixed(2), st.st[1]]; const sc = squad(G.club).slice().sort((a, b) => b.st[1] - a.st[1])[0]; if (sc) sm.top = [sc.n, sc.st[1]];
   // European places
   const e = { CL: [], EL: [], EC: [] }, o1 = G.leagues[0].last, cupW = G.cups[0].winner, lcW = G.cups[1].winner; e.CL.push(...o1.slice(0, 5)); const rest = o1.slice(5), take = w => { if (w !== undefined && !Object.values(e).flat().includes(w)) return w; return rest.find(x => !Object.values(e).flat().includes(x)); }; e.EL.push(rest[0]); e.EL.push(take(cupW)); e.EC.push(take(lcW)); for (const l of G.leagues) if (l.id !== 'E1' && EURO[l.id]) euroSplit(e, l.id, l.last); G.euroNext = trimEuro(e);
+  if (G.spons) { const q = G.spons; G.spons = null; if (q.club === G.club) { if (pos <= q.pos) { G.sponsWin = q.amt; news('The sponsor pays up', `${money(q.amt)} for finishing ${ord(pos)}.`); } else news('No sponsor bonus', `It needed ${ord(q.pos)} or better.`); } }
   // up and down
   const E = [0, 1, 2, 3, 4].map(i => G.leagues[i]), dn = [3, 3, 4, 2], auto = [2, 2, 3, 1], mv = []; for (let i = 0; i < 4; i++) { const down = E[i].last.slice(-dn[i]), up = E[i + 1].last.slice(0, auto[i]), po = G.po && G.po.find(x => x.t === i + 2); up.push(po && po.w !== undefined ? po.w : E[i + 1].last[auto[i]]); down.forEach(c => mv.push([c, i + 1, -1])); up.forEach(c => mv.push([c, i, 1])); }
-  for (const [a, b] of [['ES1', 'ES2'], ['IT1', 'IT2'], ['L1', 'L2'], ['FR1', 'FR2']]) { const x = G.leagues.findIndex(l => l.id === a), y = G.leagues.findIndex(l => l.id === b); G.leagues[x].last.slice(-3).forEach(c => mv.push([c, y, -1])); G.leagues[y].last.filter(c => !/ B$| II$/.test(C(c).n)).slice(0, 3).forEach(c => mv.push([c, x, 1])); }
+  for (const [a, b] of [['ES1', 'ES2'], ['IT1', 'IT2'], ['L1', 'L2'], ['FR1', 'FR2']]) { const x = G.leagues.findIndex(l => l.id === a), y = G.leagues.findIndex(l => l.id === b); if (x < 0 || y < 0) continue; G.leagues[x].last.slice(-3).forEach(c => mv.push([c, y, -1])); G.leagues[y].last.filter(c => !/ B$| II$/.test(C(c).n)).slice(0, 3).forEach(c => mv.push([c, x, 1])); }
   let moved = 0; for (const c of G.clubs) if (c.para) c.para = c.para >= 3 ? 0 : lg(c).tier === 2 ? c.para + 1 : 0;
   for (const [ci, to, d] of mv) { const c = C(ci), from = c.lg; c.lg = to; c.att = clamp(Math.round(c.att * (d > 0 ? 1.13 : .87)), c.size * .5, c.cap * .99); c.rep = clamp(c.rep + d * 2.5, 15, 98); if (from === 0 && d < 0) c.para = 1; if (ci === G.club) moved = d; }
   for (const l of G.leagues) l.clubs = []; for (const c of G.clubs) G.leagues[c.lg].clubs.push(c.id);
@@ -71,7 +73,7 @@ function rollover() {
   for (const p of G.players) { if (p.x) continue; if (p.own !== p.c && p.own >= 0) { moveTo(p, p.own); p.lw = undefined; } p.bk = Math.max(0, p.bk - p.bk / Math.max(1, p.byr)); p.byr = Math.max(1, p.byr - 1); p.inj = p.inj > G.day ? p.inj : 0; p.sus = 0; p.cv = (p.cv || 0) * .4; p.nd = 0; const a = age(p);
     if (a > 33 && chance((a - 33) * .17 - (p.pos === 0 ? .25 : 0)) || a > 40 || p.own < 0 && a > 29 && chance(.3) || p.ab < 24 && a > 22) { if (p.own === G.club) left.push(`${p.n} retires`); p.x = 1; if (p.c >= 0) { const s = G.sq[p.c], i = s.indexOf(p); if (i >= 0) s.splice(i, 1); } p.c = p.own = -1; continue; }
     if (p.own >= 0 && p.ce <= G.season) { if (p.pre !== undefined && p.pre !== p.own) { const t = p.pre, tm = p.preT || {}; const was = p.own; p.pre = undefined; if (t === G.club || squad(t).length < 32) { if (was === G.club) left.push(`${p.n} joins ${C(t).s} on a free`); transfer(p, t, 0, tm.w ? tm : { y: 3, w: nwage(p.w * 1.1) }); if (t === G.club) { p.prole = tm.role; p.role0 = tm.role; news(`${p.n} arrives on a free`, 'Agreed back in the winter.'); } continue; } } if (p.own === G.club) { left.push(`${p.n} leaves, contract up`); freeAgent(p); } else { const r = rankIn(p); if (r < 20 && a < 34 || a < 21) { p.ce = G.season + (a > 30 ? 1 : ri(1, 3)); p.w = nwage(Math.max(p.w * .9, mktWage(p.ab, isEng(C(p.own)) ? lg(C(p.own)).tier : 2, a))); } else freeAgent(p); } } else if (p.own >= 0 && p.own !== G.club && yrsLeft(p) < 1 && rankIn(p) < 12 && chance(.72)) p.ce += ri(1, 3); }
-  indexSquads(); for (const p of G.players) if (p.x && p.id >= DB.players.length) { /* kept for history */ }
+  indexSquads();
   for (const c of G.clubs) { if (c.id === G.club) { c.lvl = lvl(c.id); continue; } const l = lg(c), base = c.lvl, s = squad(c.id); const n = Math.max(s.length > 25 ? 1 : 2, 21 - s.length); for (let i = 0; i < n; i++) { const pot = clamp(gauss(base - (l.country === 'England' && l.tier > 2 ? 9 : 7) + c.dep.academy * 1.5, 7), 25, 96); mkYouth(c.id, ri(17, 18), Math.max(20, pot - 9 - rnd() * 16), pot, wpick([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], i => [1, 1, 2, 1, 1, 1.5, 1, 1, 1, 1.6][i])); } if (squad(c.id).length > 31) squad(c.id).slice().sort((a, b) => (a.ab + (age(a) < 21 ? a.pot - a.ab : 0)) - (b.ab + (age(b) < 21 ? b.pot - b.ab : 0))).slice(0, squad(c.id).length - 28).forEach(freeAgent); c.lvl = lvl(c.id); for (const p of squad(c.id)) p.tl = rankIn(p) > 21 && age(p) > 22 || c.lvl > p.ab + 12 && age(p) > 23 ? 1 : 0; }
   for (const p of G.players) if (p.c < 0 && !p.x && G.day - (p.fa ?? G.day) > 500) p.x = 1;
   for (const c of G.clubs) { const t = .9 * c.lvl + 10 * Math.log10(c.att) - 33; c.rep = clamp(c.rep + (t - c.rep) * .3, 15, 98); c.bud = Math.max(2e4, budgetFor(c) * G.infl + Math.min(c.bud, budgetFor(c) * 2) * .35); if (isEng(c) && !c.coach && c.coach !== 0) aiHire(c); const k = G.coaches[c.coach]; if (k && c.id !== G.club) k.q = clamp(k.q + (c.lvl - k.q) * .1 + gauss(0, 1), 25, 97); }
@@ -80,7 +82,8 @@ function rollover() {
   mail('board', `Season review: ${ord(pos)} in the ${L0.n}`, `Target: ${ord(tgt.pos)} or better. ${sm.obj.slice(1).map(x => `${x[0]}: ${x[1] >= .95 ? 'met' : 'missed'}.`).join(' ')}${sm.eff ? '\n\n' + sm.eff : ''}${left.length ? '\n\n' + left.join('\n') : ''}`);
   if (fired) { sacked(moved < 0 ? 'Relegated, and somebody had to carry it. It is you.' : 'The season review was short. The owner wants a fresh start.'); return; }
   if (G.career.rep > me().rep + 1 || out > 3) { const of = G.clubs.filter(c => isEng(c) && c.rep > me().rep + 3 && c.rep < Math.max(G.career.rep, me().rep) + 8).sort(() => rnd() - .5).slice(0, 2).map(c => c.id); if (of.length && chance(.6)) mail('job', 'Another club has asked about you', of.map(i => `${C(i).s}, ${lg(C(i)).n}`).join(' and ') + '. Take the call or leave it. The offer stands until the season starts.', { jobs: of }); }
-  ask('budget', {}); const lost = expPos(G.club); void lost;
+  if (G.sponsWin && !G.over) { post('Sponsor bonus', G.sponsWin); G.fin.proj += G.sponsWin; G.sponsWin = 0; }
+  ask('budget', {});
 }
 function leaveFor(ci) { G.career.jobs.push([G.jobStart, G.day, G.club, 'Left for a bigger job']); const keep = G.career; takeJob(ci); G.career = keep; }
 function newJobAfterSack(ci) { takeJob(ci); }
