@@ -25,7 +25,7 @@ const idb = (mode, f) => new Promise((ok, no) => { try { const r = indexedDB.ope
 const meta = () => ({ club: me().s, date: fdate(G.day), season: seasonName(), at: Date.now() });
 let saving = false, saveBad = false;
 async function save(slot = 'auto', loud) { if (!G || saving && !loud) return; saving = true; try { const g = G, m = meta(); await idb('readwrite', s => { s.put(m, 'm:' + slot); return s.put(g, slot); }); cabinet(); if (loud) toast('Saved'); } catch (e) { if (!saveBad || loud) toast('This browser will not store saves. Use Export instead.'); saveBad = true; } saving = false; }
-function adopt(g) { G = g; V.cabn = -1; NAMES = null; SFk = ''; indexSquads(); if (!G.rv) { setupRivals(); pickNemesis(); } V.s = 'desk'; V.mail = null; draw(); }
+function adopt(g) { G = g; V.cabn = -1; NAMES = null; SFk = ''; indexSquads(); if (!G.rv) { setupRivals(); pickNemesis(); } else freshNames(); V.s = 'desk'; V.mail = null; draw(); }
 async function cabinet() { try { const k = G.career, n = Object.keys(k.ach || {}).length + (k.ch || []).length; if (V.cabn === n) return; V.cabn = n; const c = await idb('readonly', s => s.get('cab')) || { ach: {}, ch: {} }; for (const a in k.ach || {}) c.ach[a] = 1; for (const x of k.ch || []) c.ch[x] = 1; await idb('readwrite', s => s.put(c, 'cab')); } catch (e) {} } // everything won in any career on this device
 async function load(slot) { try { const g = await idb('readonly', s => s.get(slot)); if (g && g.v === 1) adopt(g); else toast('No save there'); } catch (e) { toast('Could not read that save'); } }
 async function metas() { try { const o = {}; for (const k of ['auto', '1', '2', '3']) o[k] = await idb('readonly', s => s.get('m:' + k)); return o; } catch (e) { return {}; } }

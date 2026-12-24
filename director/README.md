@@ -26,7 +26,7 @@ Names, clubs, ages, positions, contract years and loans come from [salimt/footba
 - Ability, potential, wages, budgets and personality are estimates or inventions for the game, not facts about real people.
 - Club capacities, attendances, colours and head coaches were entered by hand and may contain mistakes.
 - Smaller foreign leagues are simplified.
-- **Directors of football** are the people reported as leading football or recruitment at 58 clubs, looked up in press reports in December 2026. Job titles vary, some reports were older or single-source, and people move. The rest have invented names, marked in the game, and any name can be corrected there. Their ratings and everything they do in the game are fiction.
+- **Directors of football** are the people reported as leading football or recruitment at 70 clubs, looked up in press reports in December 2026. Job titles vary, some reports were older or single-source, and people move. The rest have invented names, marked in the game, and any name can be corrected there. Their ratings and everything they do in the game are fiction.
 
 To rebuild: put the dataset's CSV files in one folder and run `python3 -I tools/build_db.py <folder>`.
 
