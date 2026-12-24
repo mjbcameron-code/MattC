@@ -37,6 +37,7 @@ function startSeason(first) {
   });
   G.po = null; G.mine = []; G.last = null; G.used = {}; G.promises = G.promises.filter(p => p.keep);
   for (const c of G.clubs) { c.lvl = lvl(c.id); c.sp = 0; c.got = 0; }
+  parAll();
 }
 function swiss(ids, n) { // each matchday pairs everyone with someone new, mixing strong and weak, home and away balanced
   const met = {}, hm = {}, md = []; ids.forEach(i => { met[i] = new Set(); hm[i] = 0; });

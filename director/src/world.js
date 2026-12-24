@@ -23,7 +23,7 @@ function newGame(clubIdx, opts = {}) {
   for (const l of G.leagues) l.clubs = G.clubs.filter(c => G.leagues[c.lg] === l).map(c => c.id);
   for (const c of G.clubs) if (isEng(c)) scaleWages(c);
   startSeason(true);
-  takeJob(clubIdx, true);
+  takeJob(clubIdx, true); if (opts.ch) startChallenge(opts.ch);
   return G;
 }
 function mkPlayer(i, d) {

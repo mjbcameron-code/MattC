@@ -10,7 +10,7 @@ function bumpText(d) { return Object.entries(d).filter(([, v]) => Math.abs(v) >=
 
 // ---------- promises ----------
 function promise(o) { G.promises.push({ id: G.msgId++, d: G.day, st: 0, ...o }); }
-function endPromise(q, ok) { q.st = ok ? 1 : -1; const w = q.to === 'player' ? 0 : q.v || 8; if (q.to === 'player') { const p = P(q.pid); if (p.own === G.club) { p.mor = clamp(p.mor + (ok ? 10 : -24), 0, 100); if (!ok) { p.want = 1; bump({ room: -2 }); } } } else bump({ [{ owner: 'trust', coach: 'coach', fans: 'fans' }[q.to]]: ok ? w * .7 : -w * 1.3 }); mail('promise', ok ? 'Promise kept' : 'Promise broken', `${q.txt} ${ok ? 'You said it, you did it, and it was noticed.' : 'You gave your word and it did not happen. People remember.'}`, q.pid ? { pid: q.pid } : 0); }
+function endPromise(q, ok) { q.st = ok ? 1 : -1; mark(ok ? 'kept' : 'broken'); const w = q.to === 'player' ? 0 : q.v || 8; if (q.to === 'player') { const p = P(q.pid); if (p.own === G.club) { p.mor = clamp(p.mor + (ok ? 10 : -24), 0, 100); if (!ok) { p.want = 1; bump({ room: -2 }); } } } else bump({ [{ owner: 'trust', coach: 'coach', fans: 'fans' }[q.to]]: ok ? w * .7 : -w * 1.3 }); mail('promise', ok ? 'Promise kept' : 'Promise broken', `${q.txt} ${ok ? 'You said it, you did it, and it was noticed.' : 'You gave your word and it did not happen. People remember.'}`, q.pid ? { pid: q.pid } : 0); }
 function settle(ev, p, amt) { for (const q of G.promises) { if (q.st) continue; if (ev === 'sign' && q.k === 'sign' && posFit(p, q.pos) >= .86 && p.ab >= me().lvl - 3) endPromise(q, 1); if (ev === 'sell' && q.k === 'nosell' && q.pid === p.id) endPromise(q, 0); if (ev === 'sell' && q.k === 'raise') { q.got = (q.got || 0) + amt; if (q.got >= q.amt) endPromise(q, 1); } } }
 function duePromises() {
   for (const q of G.promises) if (!q.st && G.day >= q.due) {
@@ -35,14 +35,14 @@ function setObjective(amb) {
   const c = me(), l = lg(c), e = expPos(c.id), pos = targetPos(e, amb), ow = OWNERS[G.owner], base = budgetFor(c); G.obj = { amb, exp: e, pos, ex: OBJ[G.owner], x: 0, y: l.tier === 1 ? 45 : 80 };
   G.obj.x = G.owner === 'trader' ? nice(base * .8 + 2e4) : G.owner === 'investor' ? 0 : 0; if (G.owner === 'investor') { G.obj.ex = ['ratio', 'debt']; G.obj.x = TIER[l.tier].cap - .06; }
   let b = base * ow.money * [.7, 1, 1.35][amb + 1] * (.75 + G.trust / 220) * (1 - G.diff * .12) + Math.min(G.carry || 0, base * 1.5); if (G.fin.cash < b * 1.1 + G.fin.proj * .03) { const gap = b * 1.1 + G.fin.proj * .03 - G.fin.cash, give = G.owner === 'benefactor' || G.owner === 'showman' ? gap : gap * .5; G.fin.cash += give; b = Math.max(2e4, Math.min(b, G.fin.cash * .85)); }
-  if (G.embargo) b *= .4; G.fin.bud = G.fin.bud0 = nice(Math.max(2e4, b)); G.fin.wb = nice(wages(c.id) * [1.04, 1.1, 1.18][amb + 1]); return b;
+  if (G.embargo) b *= .4; G.fin.bud = G.fin.bud0 = nice(Math.max(2e4, b)); G.fin.wb = nice(wages(c.id) * [1.04, 1.1, 1.18][amb + 1]); return chSetup(b);
 }
 
 // ---------- after each of your matches ----------
 function mineAfter(r, o) {
   const h = r.h === G.club, gf = h ? r.hg : r.ag, ga = h ? r.ag : r.hg, opp = h ? r.a : r.h, e = ptsExp(h ? r.lh : r.la, h ? r.la : r.lh), pts = gf > ga ? 3 : gf === ga ? 1 : 0, eu = G.euro.find(x => x.n === r.comp);
   r.rn = o.rn; G.last = r; G.show = 'match'; G.halt = 1; const x = ptsExp(h ? r.xh : r.xa, h ? r.xa : r.xh);
-  G.mine.push({ d: G.day, comp: r.comp, rn: o.rn, h: r.h, a: r.a, hg: r.hg, ag: r.ag, w: r.win, pens: r.pens, xf: h ? r.xh : r.xa, xa: h ? r.xa : r.xh, pts, xp: x, e, lg: o.lg ? 1 : 0, eu: eu ? 1 : 0, e_: 0 }); G.mine[G.mine.length - 1].e = e; if (eu || /Play-off/.test(r.comp)) G.mine[G.mine.length - 1].e2 = 1;
+  G.mine.push({ d: G.day, comp: r.comp, rn: o.rn, h: r.h, a: r.a, hg: r.hg, ag: r.ag, w: r.win, pens: r.pens, xf: h ? r.xh : r.xa, xa: h ? r.xa : r.xh, pts, xp: x, e, lg: o.lg ? 1 : 0, eu: eu ? 1 : 0, e_: 0 }); G.mine[G.mine.length - 1].e = e; matchDone(G.mine[G.mine.length - 1]); if (eu || /Play-off/.test(r.comp)) G.mine[G.mine.length - 1].e2 = 1;
   if (h || o.neutral) { const t = TIER[lg(me()).tier], inc = (o.neutral ? 30000 : r.att) * (t.yield + (lg(me()).tier === 1 ? (me().rep - 80) * 1.2 : 0)) * G.infl * (o.lg ? 1 : .8); post('Gate receipts', inc); if (!o.lg && !eu) G.fin.cup += inc; }
   if (eu) { const b = UEFA[eu.id][1] * pts / 3; if (b) { post('UEFA prize money', b); G.fin.euro += b; } }
   if (!G.obj) setObjective(0);
@@ -68,6 +68,7 @@ function mood(p) { // where his morale is heading, and why
   if (trait(p, 1) > 14 && p.ab > me().lvl + 5) { t -= 7; why.push('thinks he should be at a bigger club'); } if (p.want) { t -= 10; why.push('wants to leave'); } if (p.settle > G.day) { t -= 5; why.push('still settling in'); } return [clamp(t, 5, 95), why];
 }
 function weekly() {
+  checkAch();
   const c = me(), k = coach(), sq = squad(G.club), last5 = G.mine.slice(-5); G.form5 = last5.length ? (sum(last5.map(m => m.pts)) - sum(last5.map(m => m.e))) * 1.3 : 0;
   const wb = wages(G.club) + coachWage(k || { q: 45 }); post('Wages', -wb * 1); for (const p of sq) { const [t] = mood(p); p.mor += (t - p.mor) * .16; if (p.cv) p.cv *= .955; if (p.form > 1.2 && p.cv < 0) p.cv += .6; }
   const top = sq.slice().sort((a, b) => b.ab - a.ab).slice(0, 20); G.room += (avg(top.map(p => p.mor)) - G.room) * .3; if (sq.filter(p => age(p) > 20).length > 28) G.room -= .5;
@@ -88,13 +89,13 @@ function coachList() { // who would come, and what you can tell about them
 }
 function hireCoach(id, comp) {
   const k = G.coaches[id], old = coach(); if (comp > G.fin.bud) return 'You cannot cover the compensation from your transfer budget.'; if (old) { old.c = -1; old.out = G.day; } if (k.c >= 0) { const c = C(k.c); c.coach = -1; aiHire(c); G.fin.bud -= comp; post('Coach pay-offs', -comp); }
-  k.c = G.club; me().coach = id; k.rel = 68; k.back = 58; k.since = G.day; k.ce = G.season + 3; k.interim = 0; for (const p of squad(G.club)) { p.cv = 0; p.mor = clamp(p.mor + 4, 0, 100); } G.csack ||= 0; bump({ fans: k.q > me().lvl + 2 ? 5 : k.q < me().lvl - 5 ? -4 : 1, trust: k.q > me().lvl ? 2 : 0 }); news(`${k.n} is the new ${me().s} head coach`, `${STYLES[k.style].n} football, ${k.form}.`); return '';
+  k.c = G.club; me().coach = id; k.rel = 68; k.back = 58; k.since = G.day; k.ce = G.season + 3; k.interim = 0; k.mine = G.club; for (const p of squad(G.club)) { p.cv = 0; p.mor = clamp(p.mor + 4, 0, 100); } G.csack ||= 0; bump({ fans: k.q > me().lvl + 2 ? 5 : k.q < me().lvl - 5 ? -4 : 1, trust: k.q > me().lvl ? 2 : 0 }); news(`${k.n} is the new ${me().s} head coach`, `${STYLES[k.style].n} football, ${k.form}.`); return '';
 }
 function aiHire(c) { const f = G.coaches.filter(k => k.c < 0 && !k.interim && Math.abs(k.q - c.lvl) < 9 && G.day - k.out > 20); const k = f.length ? pick(f) : mkCoach(genName(natOf(c)), pick(Object.keys(STYLES)), clamp(c.lvl + gauss(0, 3), 25, 95), -1); k.c = c.id; k.since = G.day; k.ce = G.season + 3; c.coach = k.id; return k; }
 function aiCoaches() { const m = dt(G.day).getUTCMonth(); if (m === 5 || m === 6 || m === 7) return; for (const l of G.leagues) { if (l.r < 9) continue; const o = order(l), e = ranked(l); for (const ci of l.clubs) { if (ci === G.club) continue; const c = C(ci), k = G.coaches[c.coach]; if (!k || G.day - k.since < 100) continue; const gap = o.indexOf(ci) - e.indexOf(ci); if (gap > 5 && chance(.012 * (gap - 4))) { k.c = -1; k.out = G.day; const n = aiHire(c); if (l.country === 'England') news(`${c.s} sack ${k.n}`, `${n.n} takes over with the club ${ord(o.indexOf(ci) + 1)}.`); } } } }
 function monthly() {
   const c = me(), t = TIER[lg(c).tier], rv = G.fin.rv; post('Broadcast income', rv.tv / 12); post('Commercial income', rv.com / 12); post('Owner funding', G.fin.fund / 12); post('Running costs', -(rv.all * t.ops + deptRun(c)) / 12); develop();
-  if (G.proj && G.day >= G.proj.due) { const j = G.proj; G.proj = null; if (j.k === 'stand') { c.cap += j.seats; c.att = Math.min(c.cap, Math.round(c.att + j.seats * .75)); G.fin.rv = revenue(c, G.obj ? G.obj.pos : 10); mail('club', 'The new stand is open', `${j.seats.toLocaleString('en-GB')} more seats. The first week is a sell-out. The other weeks are up to you.`); bump({ fans: 5 }); } else { c.dep[j.k] = Math.min(5, c.dep[j.k] + 1); if (j.k === 'scouting') hireScouts(); mail('club', `${DEPTS[j.k].n} upgraded`, `Now level ${c.dep[j.k]} of 5. ${DEPTS[j.k].d}.`); } }
+  if (G.proj && G.day >= G.proj.due) { const j = G.proj; G.proj = null; mark(j.k === 'stand' ? 'stand' : c.dep[j.k] >= 4 ? 'dept' : 'built'); if (j.k === 'stand') { c.cap += j.seats; c.att = Math.min(c.cap, Math.round(c.att + j.seats * .75)); G.fin.rv = revenue(c, G.obj ? G.obj.pos : 10); mail('club', 'The new stand is open', `${j.seats.toLocaleString('en-GB')} more seats. The first week is a sell-out. The other weeks are up to you.`); bump({ fans: 5 }); } else { c.dep[j.k] = Math.min(5, c.dep[j.k] + 1); if (j.k === 'scouting') hireScouts(); mail('club', `${DEPTS[j.k].n} upgraded`, `Now level ${c.dep[j.k]} of 5. ${DEPTS[j.k].d}.`); } }
 }
 const deptRun = c => sum(Object.keys(DEPTS).map(k => [0, 0, .004, .009, .016, .026][c.dep[k]])) * G.fin.rv.all * .5;
 function develop() {

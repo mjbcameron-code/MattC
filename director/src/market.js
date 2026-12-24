@@ -46,7 +46,7 @@ const wageRoom = () => G.fin.wb - wages(G.club);
 function blocked(p, type) { // the reason you cannot even ask, or ''
   if (p.own === G.club) return 'He is already yours.'; if (liveDeal(p.id)) return 'Talks are already open.';
   if (type !== 'free' && !inWindow()) return 'The window is shut.'; if (p.own !== p.c) return `He is on loan at ${C(p.c).s}. Come back in the summer.`;
-  if (p.jwin === winKey()) return 'He has only just moved.'; if (G.embargo && type === 'buy') return 'You are under a transfer embargo: loans and free agents only.';
+  if (p.jwin === winKey()) return 'He has only just moved.'; if (type === 'buy' && chIs('nofee')) return 'Your challenge: no transfer fees.'; if (G.embargo && type === 'buy') return 'You are under a transfer embargo: loans and free agents only.';
   if (squad(G.club).length >= 34) return 'The squad list is full. Move someone on first.'; if ((G.snub || {})[p.id] > G.day) return 'They have stopped taking your calls for now.'; return '';
 }
 const winKey = () => G.season * 2 + (G.day > sday(12, 1) ? 1 : 0);
@@ -109,11 +109,12 @@ function sign(d, force) { // final step: checks, then paper
   transfer(p, G.club, fee, { y: o.y, w: o.w }); p.rc = o.rel || 0; p.prole = o.role; p.mor = 74; p.want = 0;
   p.cv = [-5, 0, 2][k[0]]; p.ck = k[0]; p.settle = clamp(Math.round((14 - trait(p, 3)) * (isEng(C(from >= 0 ? from : G.club)) ? .4 : 1.2)), 0, 14) * 7 + G.day; d.stage = 'done'; bump({ coach: [-9, 1, 7][k[0]], fans: p.ab > me().lvl + 3 ? 5 : p.ab > me().lvl ? 2 : 0 });
   const topw = squad(G.club).filter(q => q !== p).map(q => q.w).sort((a, b) => b - a); if (o.w > topw[0] * 1.3 && topw[0] > 1000) { for (const q of squad(G.club)) if (rankIn(q) < 8 && q !== p) { q.mor -= 7; } mail('room', 'The wage packet has been noticed', `${sur(p)} is now the best-paid player at the club by a distance. Your senior players know, their agents know, and they will all be in touch.`); }
-  G.sgn.push([p.id, fee, age(p), p.ab > me().lvl + 1.5 ? 1 : 0]); settle('sign', p); return '';
+  if (G.day === windowEnd()) mark('dl'); G.sgn.push([p.id, fee, age(p), p.ab > me().lvl + 1.5 ? 1 : 0]); settle('sign', p); return '';
 }
 function transfer(p, to, fee, o = {}) {
   const from = p.own, book = p.bk;
-  if (from === G.club && to !== G.club) { G.fin.profit += fee - book; G.career.profit += fee - book; }
+  if (from === G.club && to !== G.club) { G.fin.profit += fee - book; G.career.profit += fee - book; saleDone(p, fee); }
+  if (to === G.club) { p.paid = fee; p.fre = fee === 0 ? 1 : 0; }
   if (from >= 0 && from !== G.club) { C(from).bud += fee * .75; } if (to !== G.club && to >= 0) C(to).bud = Math.max(0, C(to).bud - fee);
   p.own = to; p.lw = undefined; moveTo(p, to); p.bk = fee; p.byr = clamp(o.y || 4, 1, 5); p.ce = G.season + 1 + (o.y || 4); p.w = o.w || p.w; p.tl = 0; p.jy = G.season; p.jwin = winKey(); p.mor = 70; p.role = -1; p.cv = 0; p.rc = 0; p.fa = undefined; if (to !== G.club) { p.so = p.adds = undefined; }
   if (fee >= 0) { G.transfers.push([G.day, p.id, from, to, fee]); if (G.transfers.length > 1500) G.transfers.splice(0, 400); }

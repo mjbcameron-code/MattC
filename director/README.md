@@ -49,3 +49,10 @@ The start screen can import a zipped Championship Manager 01/02 Data folder, the
 - Tested against mock packs in the 3.9.68 layout (`node test/pack.mjs`), in both known staff record sizes. Every file except `staff.dat` has also been checked against a genuine 2026/27 update; **real player data has not been tried yet.**
 
 Not affiliated with Boss 01/02, Championship Manager, Football Chairman, or any club, league or player.
+
+## Success, scoring and challenges
+
+- **Legacy score** (Club, Legacy): every season is marked on finish against expectation, owner objectives, promotion, trophies and sales profit, then graded A+ to E. Achievements and challenges add points, sackings take them away, and the chosen difficulty multiplies the total.
+- **Directors' table**: all 92 clubs in the top four divisions, marked by the same finish, promotion and trophy formula.
+- **36 achievements** and **8 challenges** (`src/success.js`). A middling test bot wins about 40% of the easy challenges and none of the hardest, which have not been shown to be winnable yet.
+- **Saves**: automatic on every Continue, three slots, and export to a file. Saves, best careers and an imported pack stay in the browser. An imported pack is the default from then on.

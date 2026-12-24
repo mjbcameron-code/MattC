@@ -16,7 +16,7 @@ function setFin(carry) {
 function step() { // one day, or one session on deadline day
   if (G.day === windowEnd() && (G.dl || 0) < 4) { G.dl = (G.dl || 0) + 1; marketDay(); if (G.dl > 1) for (let i = 0; i < 1; i++) marketDay(); dealsDay(); if (G.dl === 4) mail('deal', 'The window is shut', closing()); return; }
   G.dl = 0; G.day++; const d = dt(G.day), dom = d.getUTCDate(), m = d.getUTCMonth();
-  if (m === 6 && dom === 1) return rollover();
+  if (m === 6 && dom === 1) { rollover(); seasonDone(); return; }
   if (m === 6 && dom === 20) ask('sponsor', {});
   dealsDay(); scoutDay(); duePromises();
   for (const x of G.fin.dues) if (x[0] === G.day) { post('Instalments owed', -x[1]); }
@@ -52,7 +52,7 @@ function intake() {
 function trophy(n) { G.career.trophies.push([G.season, n, G.club]); bump({ trust: 22, fans: 22, room: 6 }); G.career.rep = clamp(G.career.rep + 4, 0, 99); mail('board', `${me().s} win the ${n}`, 'Open-top bus on Tuesday. The owner is holding the trophy in every photograph. You are at the edge of two of them, which is about right.'); }
 
 function rollover() {
-  const c0 = me(), L0 = lg(c0), pos = posOf(G.club), rows = L0.tab[G.club], tgt = G.obj || { pos: 10, exp: 10, amb: 0 }, sm = { season: G.season, club: G.club, lg: L0.n, pos, tgt: tgt.pos, exp: tgt.exp, pts: rows[6] - rows[8], prof: G.fin.profit, spent: G.spent, ratio: costRatio(), obj: objectives().map(o => [o.n, o.ok]), cups: [], best: null };
+  const c0 = me(), L0 = lg(c0), pos = posOf(G.club), rows = L0.tab[G.club], tgt = G.obj || { pos: 10, exp: 10, amb: 0 }, sm = { season: G.season, club: G.club, lg: L0.n, pos, tgt: tgt.pos, exp: tgt.exp, pts: rows[6] - rows[8], prof: G.fin.profit, spent: G.spent, ratio: costRatio(), obj: objectives().map(o => [o.n, o.ok]), cups: [], best: null, t: L0.tier, n: L0.clubs.length, rev: G.fin.rv.all, cash: G.fin.cash, sold: sum(G.sold.map(x => x[1])) };
   // champions and cups
   for (const l of G.leagues) { l.last = order(l); if (l.country === 'England') news(`${C(l.last[0]).s} are ${l.n} champions`, `${l.tab[l.last[0]][6] - l.tab[l.last[0]][8]} points.`); if (l.last[0] === G.club) trophy(l.n); }
   const st = squad(G.club).filter(p => p.st[0] > 14).sort((a, b) => b.st[3] / b.st[0] - a.st[3] / a.st[0])[0]; if (st) sm.best = [st.n, +(st.st[3] / st.st[0]).toFixed(2), st.st[1]]; const sc = squad(G.club).slice().sort((a, b) => b.st[1] - a.st[1])[0]; if (sc) sm.top = [sc.n, sc.st[1]];
@@ -62,6 +62,7 @@ function rollover() {
   // up and down
   const E = [0, 1, 2, 3, 4].map(i => G.leagues[i]), dn = [3, 3, 4, 2], auto = [2, 2, 3, 1], mv = []; for (let i = 0; i < 4; i++) { const down = E[i].last.slice(-dn[i]), up = E[i + 1].last.slice(0, auto[i]), po = G.po && G.po.find(x => x.t === i + 2); up.push(po && po.w !== undefined ? po.w : E[i + 1].last[auto[i]]); down.forEach(c => mv.push([c, i + 1, -1])); up.forEach(c => mv.push([c, i, 1])); }
   for (const [a, b] of [['ES1', 'ES2'], ['IT1', 'IT2'], ['L1', 'L2'], ['FR1', 'FR2']]) { const x = G.leagues.findIndex(l => l.id === a), y = G.leagues.findIndex(l => l.id === b); if (x < 0 || y < 0) continue; G.leagues[x].last.slice(-3).forEach(c => mv.push([c, y, -1])); G.leagues[y].last.filter(c => !/ B$| II$/.test(C(c).n)).slice(0, 3).forEach(c => mv.push([c, x, 1])); }
+  dirSeason(mv);
   let moved = 0; for (const c of G.clubs) if (c.para) c.para = c.para >= 3 ? 0 : lg(c).tier === 2 ? c.para + 1 : 0;
   for (const [ci, to, d] of mv) { const c = C(ci), from = c.lg; c.lg = to; c.att = clamp(Math.round(c.att * (d > 0 ? 1.13 : .87)), c.size * .5, c.cap * .99); c.rep = clamp(c.rep + d * 2.5, 15, 98); if (from === 0 && d < 0) c.para = 1; if (ci === G.club) moved = d; }
   for (const l of G.leagues) l.clubs = []; for (const c of G.clubs) G.leagues[c.lg].clubs.push(c.id);
@@ -85,8 +86,8 @@ function rollover() {
   if (G.sponsWin && !G.over) { post('Sponsor bonus', G.sponsWin); G.fin.proj += G.sponsWin; G.sponsWin = 0; }
   ask('budget', {});
 }
-function leaveFor(ci) { G.career.jobs.push([G.jobStart, G.day, G.club, 'Left for a bigger job']); const keep = G.career; takeJob(ci); G.career = keep; }
-function newJobAfterSack(ci) { takeJob(ci); }
+function leaveFor(ci) { G.career.jobs.push([G.jobStart, G.day, G.club, 'Left for a bigger job']); const keep = G.career; takeJob(ci); G.career = keep; endChallenge(-1, 'You left the club before finishing it.'); }
+function newJobAfterSack(ci) { takeJob(ci); endChallenge(-1, 'You were sacked before you could finish it.'); const b = G.inbox.findIndex(m => m.k === 'ask'); if (b > 0) G.inbox.unshift(G.inbox.splice(b, 1)[0]); }
 function preContract(p) { return G.day >= sday(1, 1) && yrsLeft(p) < 1 && p.own !== G.club && p.own >= 0 && p.pre === undefined && age(p) > 20; }
 function openFree(p) { // free agents, and Bosman deals from January
   const pre = p.own >= 0, d = { id: G.msgId++, pid: p.id, type: 'free', pre: pre ? 1 : 0, from: p.own, o: { up: 0 }, stage: 'terms', log: [] }; if (!openTerms(d)) { G.deals.unshift(d); return d; } d.log.push([G.day, 'Agent', pre ? 'will talk about a move on 1 July' : 'is free to talk']); G.deals.unshift(d); return d;
