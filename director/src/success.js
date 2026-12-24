@@ -7,10 +7,10 @@ const DMULT = [.8, 1, 1.25], APTS = { b: 10, s: 25, g: 60 }, CPTS = [0, 60, 120,
 const placePts = (exp, pos) => (exp - pos) * (pos <= exp ? 5 : 3);
 const cupPts = (n, t) => ({ 'Champions League': 200, 'Europa League': 100, 'Conference League': 70, 'FA Cup': 80, 'League Cup': 50 }[n] ?? (t === 1 ? 150 : 50));
 function scoreSeason(s) { // the lines that make up one season's points
-  const r = [['A full season in the job', 10]], gap = s.exp - s.pos; r.push([gap > 0 ? `${gap} ${gap > 1 ? 'places' : 'place'} better than expected` : gap < 0 ? `${-gap} ${gap < -1 ? 'places' : 'place'} worse than expected` : 'Finished where expected', placePts(s.exp, s.pos)]);
+  const pt = s.part ?? 1, r = [[pt < .95 ? 'Part of a season in the job' : 'A full season in the job', Math.round(10 * pt)]], gap = s.exp - s.pos; r.push([gap > 0 ? `${gap} ${gap > 1 ? 'places' : 'place'} better than expected` : gap < 0 ? `${-gap} ${gap < -1 ? 'places' : 'place'} worse than expected` : 'Finished where expected', Math.round(placePts(s.exp, s.pos) * pt)]);
   const met = (s.obj || []).slice(1).filter(o => o[1] >= .95).length; if (met) r.push([`${met} owner ${met > 1 ? 'objectives' : 'objective'} met`, met * 8]);
   if (s.moved) r.push([s.moved > 0 ? 'Promotion' : 'Relegation', s.moved * 40]); for (const c of s.cups || []) r.push([c, cupPts(c, s.t)]);
-  const pr = s.rev ? Math.round(clamp(s.prof / s.rev * 50, 0, 15)) : 0; if (pr) r.push(['Profit on player sales', pr]); return r;
+  const pr = s.rev ? Math.round(clamp(s.prof / s.rev * 50, 0, 15)) : 0; if (pr) r.push(['Profit on player sales', pr]); if (s.riv && s.riv[1]) r.push([s.riv[1] > 0 ? `Better season than ${s.riv[0]}` : `${s.riv[0]} had the better season`, s.riv[1] > 0 ? 15 : -10]); const du = s.duels ? clamp((s.duels[0] - s.duels[1]) * 2, -10, 10) : 0; if (du) r.push([`Head to heads with other directors, ${s.duels[0]} won and ${s.duels[1]} lost`, du]); return r;
 }
 const seasonPts = s => sum(scoreSeason(s).map(x => x[1]));
 function legacyParts(k = G.career) {
@@ -59,7 +59,10 @@ const ACH = [
   ['coach3', 'People', 's', 'Stability', 'Keep a head coach you hired for three years', () => [Math.max(0, ...[coach()].filter(k => k && k.mine === G.club).map(k => Math.floor((G.day - k.since) / 365.25))), 3]],
   ['comeback', 'People', 'g', 'Told you so', 'Get sacked, then beat expectation at your next club', () => yes(G.career.seasons.some(s => s.after && s.pos < s.exp))],
   ['ten', 'People', 'g', 'Part of the furniture', 'Complete ten seasons in one career', () => [G.career.seasons.length, 10]],
-  ['dir', 'People', 'g', 'Director of the season', 'Score more than every other director in the country', () => yes(kn_('dir'))],
+  ['dir', 'Other directors', 'g', 'Director of the season', 'Score more than every other director in the country', () => yes(kn_('dir'))],
+  ['rival', 'Other directors', 's', 'One up', 'Have a better season than your rival', () => yes(kn_('rival'))],
+  ['h2h', 'Other directors', 's', 'Sharp elbows', 'Win ten head to heads against other directors', () => [kn_('h2h'), 10]],
+  ['hired', 'Other directors', 'g', 'First choice', 'Beat another director to a job you applied for', () => yes(kn_('hired'))],
   ['chal', 'People', 'g', 'Challenge accepted', 'Complete any challenge', () => yes((G.career.ch || []).length)],
 ];
 function checkAch() {
@@ -89,12 +92,12 @@ function chSetup(b) { // called when the owner sets the budget
 // ---------- every other director in the country, marked the same way as you ----------
 function dirSeason(mv) { // runs at the end of a season, before the squads turn over
   const mvd = {}; for (const [c, , d] of mv) mvd[c] = d; const D = G.dirs ||= { tot: {}, me: 0, last: [] }; if (!G.par) return; const won = {}; for (const c of [...G.cups, ...G.euro]) if (c.winner !== undefined) (won[c.winner] ||= []).push(c.n);
-  D.last = []; for (const l of G.leagues) if (l.country === 'England' && l.tier < 5) l.last.forEach((c, i) => { if (!G.par[c]) return; const v = 10 + placePts(G.par[c], i + 1) + (mvd[c] || 0) * 40 + sum([...(i ? [] : [l.n]), ...(won[c] || [])].map(n => cupPts(n, l.tier))); D.last.push([c, v, G.par[c], i + 1, l.tier]); if (c === G.club) D.me += v; else D.tot[c] = (D.tot[c] || 0) + v; });
+  D.last = []; for (const l of G.leagues) if (l.country === 'England' && l.tier < 5) l.last.forEach((c, i) => { if (!G.par[c]) return; const v0 = 10 + placePts(G.par[c], i + 1) + (mvd[c] || 0) * 40 + sum([...(i ? [] : [l.n]), ...(won[c] || [])].map(n => cupPts(n, l.tier))); const r = dirOf(c), v = c === G.club ? Math.round(v0 * served(G.jobStart)) : r ? Math.round(v0 * served(r.since)) : v0; D.last.push([c, v, G.par[c], i + 1, l.tier, r ? r.id : -1]); if (c === G.club) D.me += v; else if (r) { r.pts += v; r.ls = v; r.ss++; } });
   D.last.sort((a, b) => b[1] - a[1]); D.at = D.last.findIndex(x => x[0] === G.club) + 1; D.n = (D.n || 0) + 1;
 }
 function parAll() { G.par = {}; for (const l of G.leagues) if (l.country === 'England') ranked(l).forEach((c, i) => G.par[c] = i + 1); }
 function seasonDone() { // after the season has rolled over
-  const k = G.career, s = k.seasons[k.seasons.length - 1]; if (!s || s.done) return; s.done = 1; s.eu = ['CL', 'EL', 'EC'].some(x => G.euroNext[x].includes(s.club)) ? 1 : 0; s.after = k.sacked && !k.seasons.some(x => x !== s && x.club === s.club) ? 1 : 0; s.pt = seasonPts(s);
+  const k = G.career, s = k.seasons[k.seasons.length - 1]; if (!s || s.done) return; s.done = 1; s.eu = ['CL', 'EL', 'EC'].some(x => G.euroNext[x].includes(s.club)) ? 1 : 0; s.after = k.sacked && !k.seasons.some(x => x !== s && x.club === s.club) ? 1 : 0; s.part = served(G.jobStart); if (G.rv) rivalSeason(s); s.pt = seasonPts(s);
   if (G.dirs && G.dirs.at === 1) { mark('dir'); mail('ach', 'Director of the season', `Nobody in the top four divisions did a better job with what they had. ${C(s.club).s} scored ${G.dirs.last[0][1]} points in the directors' table.`); }
   const c = chNow(); if (c) { const l = k.seasons.filter(x => x.season >= G.ch.from), r = s.club !== G.ch.club ? -1 : c.test(s, l.length, l); if (r) endChallenge(r); else if (G.over) endChallenge(-1, 'You were sacked before you could finish it.'); } checkAch();
 }
