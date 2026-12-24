@@ -80,6 +80,12 @@ function readPack(files, wantYear) { // files: name -> bytes. Returns a database
     const m = dayMonth(r.doy), y = r.by + sh; if (base - y < 15 || base - y > 45) return; const c = ci ?? -1;
     players.push([r.n, r.nat, y * 1e4 + m, pos, foot(r), 0, c, c < 0 ? base : Math.max(base + 1, (r.end > 1900 ? r.end : from + 2) + sh), Math.round(scale(ca) * 10), Math.round(Math.max(scale(ca), scale(pa)) * 10), r.jy + sh > base - 5 && r.jy > 1900 && base - y > 20 ? Math.round(Math.max(0, r.val) * .3 / 1e3) : 0, -1, clamp(b(45), 1, 20), r.jy > 1900 ? r.jy + sh : base - 1, at.map(Math.round), [...r.tr, b(33)].map(x => clamp(x || 10, 1, 20))]);
   });
+  // potential: CM's is a ceiling few reach, this game's is where a player is heading. Bring each age group's room to grow into line, and let the rare big talents, and youngsters already at the top level, keep theirs
+  const ageOf = (p, y) => y - Math.floor(p[2] / 1e4), room = l => avg(l.map(p => p[9] - p[8]));
+  for (const [lo, hi2] of [[0, 18], [18, 20], [20, 22], [22, 24], [24, 26], [26, 28], [28, 99]]) {
+    const inB = y => p => p[6] >= 0 && ageOf(p, y) >= lo && ageOf(p, y) < hi2, mineB = players.filter(p => ageOf(p, base) >= lo && ageOf(p, base) < hi2), want = lo >= 28 ? 0 : room(DB0.players.filter(inB(DB0.year || 2025))), cut = T => p => (p[9] - p[8]) * Math.min(1, (p[9] - p[8] + Math.max(0, p[8] - 700) * 2.5) / T); if (!mineB.length || room(mineB) <= want) continue;
+    let a = 1, b = 9000; for (let i = 0; i < 24; i++) { const T = (a + b) / 2; if (avg(mineB.map(cut(T))) > want) a = T; else b = T; } mineB.forEach(p => { p[9] = Math.round(p[8] + (want ? cut(b)(p) : 0)); });
+  }
   clubs.forEach(c => { const m = bosses[c[8]]; if (m) { c[6] = m.n; c[7] = m.st; c[9] = Math.round(clamp(scale(m.ca), 25, 97)); } const q = club[c[8]], top = comp[q.ld] && leagues.findIndex((l, i) => l[3] === 1 && srcOf[i] === q.ld); c[10] = top >= 0 && q.lp ? q.lp : 99; c[8] = leagues[c[2]][0] === 'E2' && top === 0 ? 1 : 0; });
   function dayMonth(d) { const t = new Date(Date.UTC(2001, 0, 1 + clamp(d, 0, 364))); return (t.getUTCMonth() + 1) * 100 + t.getUTCDate(); }
   return { nat, leagues, clubs, players, coaches: spare.sort((a, b) => b.ca - a.ca).slice(0, 40).map(k => [k.n, k.st, Math.round(scale(k.ca))]), year: base, from, pack: 1 };
