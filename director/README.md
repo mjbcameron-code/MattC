@@ -28,6 +28,13 @@ Open `index.html` in a browser. There is nothing to install and no server. The g
 - **Facilities** (Club, Facilities): scouting, data, medical, training ground, matchday and fans, academy, and the stand.
 - **Contacts** (Market, Contacts): eight invented agencies share every player, and the other directors remember how you treat them. Three phone calls a week.
 
+## A level world over a long career
+
+- The game remembers how strong each division was, and how many players were rated 80, 85 and 90 or more, when a career began.
+- When a division outgrows that level, rival clubs there shop lower down, their academies bring in slightly less, and players who are too good for it leave when their contracts end.
+- When the top end of the game gets thin, young regulars have breakout seasons. Yours can too, if they started 15 or more games.
+- Very high ceilings are rarer among new scholars, so later years do not fill up with superstars.
+
 ## The academy
 
 - **FA Youth Cup**: every English club in the game enters. The top two divisions join at the third round, as in the real competition; dates are approximate, and drawn ties go straight to penalties here. Winning it lifts academy reputation, fans, owner and media, and counts as a trophy.

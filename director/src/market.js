@@ -164,14 +164,29 @@ function sellMood(p, r, fee) { const good = fee > value(p) * 1.2; bump({ fans: (
 function release(p) { const cost = p.w * 26 * Math.max(.5, yrsLeft(p) + .5); post('Contract pay-offs', -cost); G.fin.profit -= p.bk; if (rankIn(p) < 10) bump({ coach: -6, fans: -4 }); freeAgent(p); return cost; }
 function freeAgent(p) { p.own = -1; p.lw = undefined; p.bk = 0; moveTo(p, -1); p.fa = G.day; p.tl = 0; p.cv = 0; p.adds = p.so = undefined; }
 
+// ---------- keeping the football world level over a long career ----------
+const TOPS = [80, 85, 90], above = v => G.players.filter(p => !p.x && p.ab >= v).length, leagueAvg = l => avg(l.clubs.map(lvl));
+function worldBase() { G.w0 = { s: G.leagues.map(leagueAvg), e: TOPS.map(above) }; G.wd = G.leagues.map(() => 0); } // how strong each division was, and how many top players there were, when the career began
+const heat = c => (G.wd && G.wd[c.lg]) || 0; // above nought: the division has outgrown its wages, so rivals there shop lower down
+function worldTune() { if (!G.w0) worldBase(); G.wd = G.leagues.map((l, i) => clamp((leagueAvg(l) - G.w0.s[i]) * 1.6, -3, 7)); }
+const outgrown = p => { const c = C(p.own), h = heat(c); return h > .4 && p.ab > c.lvl + 2 && chance(Math.min(.85, h * .4)); }; // too good for the level, and off when the contract is up
+function breakouts() { // young regulars who kick on: more of them in years when the top end of the game is thin
+  if (!G.w0) worldBase(); const out = [];
+  TOPS.forEach((v, i) => {
+    const n = G.w0.e[i] - above(v), lo = v - (i ? 5 : 7); if (n <= 0) return;
+    const l = G.players.filter(p => !p.x && p.c >= 0 && p.ab >= lo && p.ab < v && age(p) > 19 && age(p) < 28 && (p.c !== G.club || p.st[0] > 14)).map(p => [p, rnd() * 6 + p.ab - lo + (24 - age(p)) * .5 + (p.pot - p.ab) * .6]).sort((a, b) => b[1] - a[1]).slice(0, n).map(x => x[0]);
+    for (const p of l) { p.ab = v + rnd() * rnd() * (i ? 4 : 7); p.pot = Math.max(p.pot, Math.min(96, p.ab + rnd() * Math.max(0, 27 - age(p)) * .6)); if (!out.includes(p)) out.push(p); }
+  }); return out;
+}
+
 // ---------- everyone else's transfers ----------
 function poolIndex() { const pp = POS.map(() => []); for (const p of G.players) if (!p.x && p.own === p.c && !(p.res && age(p) < 19 && p.ab < 58)) pp[p.pos].push(p); Object.defineProperty(G, 'pp', { value: pp, writable: true, configurable: true, enumerable: false }); }
 function aiShop(c) {
-  const s = squad(c.id); if (s.filter(p => age(p) > 20).length >= 27) return; const k = G.coaches[c.coach], slots = FORMS[k ? k.form : '4-3-3'], g = POS.map(() => []); s.forEach(p => g[p.pos].push(p.ab));
+  const s = squad(c.id); if (s.filter(p => age(p) > 20).length >= 27) return; const k = G.coaches[c.coach], slots = FORMS[k ? k.form : '4-3-3'], g = POS.map(() => []), hot = heat(c); s.forEach(p => g[p.pos].push(p.ab));
   let need = -1, worst = 1e9; for (let i = 0; i < 10; i++) { const n = slots.filter(x => x === i).length; if (!n) continue; const a = g[i].sort((x, y) => y - x); const q = (a[n - 1] ?? c.lvl - 14) + (a.length < n + 1 ? -4 : 0) + rnd() * 5; if (q < worst) { worst = q; need = i; } }
   if (need < 0 || worst > c.lvl + 2 && s.length > 23) return; let best = null, bs = 0; const pool = G.pp[need];
   for (let i = 0, look = 26 + edge(c.id, REC) * 1.6; i < look; i++) { // a sharper director sees more players
-    const p = pool[Math.floor(rnd() * pool.length)]; if (!p || p.own === c.id || p.jwin === winKey() || p.x || p.own !== p.c) continue; if (p.ab < c.lvl - 5 || p.ab > c.lvl + 7) continue;
+    const p = pool[Math.floor(rnd() * pool.length)]; if (!p || p.own === c.id || p.jwin === winKey() || p.x || p.own !== p.c) continue; if (p.ab < c.lvl - 5 - hot || p.ab > c.lvl + 7 - hot * 2.5) continue;
     const price = p.c < 0 ? 0 : value(p) * (rankIn(p) < 6 ? 1.45 : 1.1) * (p.tl ? .8 : 1) * leaguePremium(c); if (price > c.bud * .8) continue; if (p.c >= 0 && p.own !== G.club && seniors(p.c) < 19) continue;
     if (interest(p, c.id, 2) < 48) continue; const sc = p.ab - worst + (p.pot - p.ab) * .3 - Math.max(0, age(p) - 28) * .9 - price / (c.bud + 1) * 3; if (sc > bs) { bs = sc; best = [p, price]; }
   }

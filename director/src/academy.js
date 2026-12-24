@@ -11,7 +11,8 @@ const U18N = ['Under-18 Premier Division', 'Under-18 Division One', 'Under-18 Di
 const POSW = [1, 1.1, 2, 1.1, 1, 1.6, 1.1, 1, 1, 1.7];
 const arBase = c => clamp(c.rep * .75 + c.dep.academy * 5, 5, 99); // where a club's academy reputation settles if results change nothing
 const arWord = v => v > 88 ? 'Among the best in the country' : v > 75 ? 'Nationally admired' : v > 62 ? 'Well regarded' : v > 48 ? 'Solid' : v > 35 ? 'Known locally' : 'Barely known';
-const youthAim = c => .45 * (c.lvl - 8 + c.dep.academy * 1.6) + .55 * (5 + c.ar * .86) - 1.8 + (c.id === G.club ? AREAS[G.ac.area].up - 1.2 : edge(c.id, YTH) * .5); // typical ceiling of a new scholar
+const youthAim = c => .45 * (c.lvl - 8 + c.dep.academy * 1.6) + .55 * (5 + c.ar * .86) - 1.8 + (c.id === G.club ? AREAS[G.ac.area].up - 1.2 : edge(c.id, YTH) * .5) - heat(c); // typical ceiling of a new scholar
+const rare = v => { const w = v > 60 ? 60 + (v - 60) * .86 : v; return w > 75 ? 75 + (w - 75) * .74 : w; }; // the very top is meant to be hard to reach
 const acCost = () => Math.max(4e3, G.fin.rv.all) * AREAS[G.ac.area].cost;
 const inRes = p => p.res && p.own === G.club && !p.sn && age(p) < 21; // academy players who are not first-team squad members yet
 const seniors = ci => squad(ci).filter(p => age(p) > 18).length;
@@ -86,7 +87,7 @@ function academyEnd() { // before the squads turn over: tables final, reputation
 function intakeFor(c) { // three or four new scholars, every club, every summer
   const n = 3 + ri(0, 1), mine = c.id === G.club, K = mine ? KIND[G.ac.kind] : KIND[0], L = mine ? LOOK[G.ac.look].p : null, m = youthAim(c), out = [];
   for (const x of (G.ac.pw[c.id] || []).slice(0, n)) { const p = mkYouth(c.id, x.a < 16 ? 16 : 17, x.ab, x.pot, x.pos); p.n = x.n; p.nat = x.nat; p.res = 1; p.pw = 1; out.push(p); if (mine && x.path) promise({ to: 'player', k: 'path', keep: 1, pid: p.id, n: 5, got: 0, due: dayOf(G.season + 2, 6, 20), txt: `${p.n} will get five senior starts, here or on loan, by June ${G.season + 2}.` }); }
-  while (out.length < n) { const pot = clamp(gauss(m + K.pot, 7 + K.sd) + (chance(.03) ? ri(6, 14) : 0), 25, 96), p = mkYouth(c.id, ri(16, 17), clamp(pot - 13 - rnd() * 16 + K.ab, 18, Math.min(66, pot - 3)), pot, wpick([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], j => POSW[j] * (L && L.includes(j) ? 5 : 1))); p.res = 1; out.push(p); }
+  while (out.length < n) { const pot = clamp(rare(gauss(m + K.pot, 7 + K.sd) + (chance(.03) ? ri(6, 14) : 0)), 25, 96), p = mkYouth(c.id, ri(16, 17), clamp(pot - 13 - rnd() * 16 + K.ab, 18, Math.min(66, pot - 3)), pot, wpick([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], j => POSW[j] * (L && L.includes(j) ? 5 : 1))); p.res = 1; out.push(p); }
   if (mine) { for (const p of out) { p.role0 = p.prole = 0; p.mn = 1; } G.ac.in = out.map(p => p.id); } return out;
 }
 function academyStart(told) { // after the squads turn over
@@ -94,8 +95,8 @@ function academyStart(told) { // after the squads turn over
   mail('academy', `Summer intake: ${ks.length} new scholars join the reserves`, `${q > c.lvl + 6 ? `The staff are trying not to get excited about ${b.n}. They are failing.` : q > c.lvl - 2 ? `${b.n} looks the pick of them, and could make it here.` : 'A thin year. One or two might have a career, probably somewhere else.'}\n\n${ks.map(p => `${p.n}, ${age(p)}, ${POSN[p.pos].toLowerCase()}${p.pw ? ', the one you won' : ''}`).join('\n')}${L ? `\n\nUnder-18s: ${ord(L.pos)} of ${L.n} in the ${L.div}, expected ${ord(L.exp)}.${L.to > 0 ? ' Promoted.' : L.to < 0 ? ' Relegated.' : ''}` : ''}${g ? ` Academy reputation ${Math.round(g.from)} to ${Math.round(g.to)}.` : ''}`, { pids: ks.map(p => p.id), pid: b.id });
 }
 function topUp(c) { // a rival club short of senior players signs free agents first, then invents
-  let k = 21 - seniors(c.id); if (k <= 0) return; const F = G.fpool || []; for (let t = 0; t < 60 && k > 0 && F.length; t++) { const i = Math.floor(rnd() * F.length), p = F[i]; if (p.c < 0 && p.ab > c.lvl - 11 && p.ab < c.lvl + 2) { p.own = c.id; moveTo(p, c.id); p.ce = G.season + ri(1, 2); p.w = nwage(mktWage(p.ab, isEng(c) ? lg(c).tier : 2, age(p))); p.jy = G.season; p.jwin = winKey(); p.fa = undefined; p.mor = 70; p.role = -1; F.splice(i, 1); k--; } }
-  while (k-- > 0) { const ab = clamp(gauss(c.lvl - 7, 3), 20, 90); mkYouth(c.id, ri(19, 23), ab, ab + rnd() * 7, wpick([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], j => POSW[j])); }
+  let k = 21 - seniors(c.id); if (k <= 0) return; const F = G.fpool || [], hot = heat(c); for (let t = 0; t < 60 && k > 0 && F.length; t++) { const i = Math.floor(rnd() * F.length), p = F[i]; if (p.c < 0 && p.ab > c.lvl - 11 - hot && p.ab < c.lvl + 2 - hot * 2.5) { p.own = c.id; moveTo(p, c.id); p.ce = G.season + ri(1, 2); p.w = nwage(mktWage(p.ab, isEng(c) ? lg(c).tier : 2, age(p))); p.jy = G.season; p.jwin = winKey(); p.fa = undefined; p.mor = 70; p.role = -1; F.splice(i, 1); k--; } }
+  while (k-- > 0) { const ab = clamp(gauss(c.lvl - 7 - hot, 3), 20, 90); mkYouth(c.id, ri(19, 23), ab, ab + rnd() * 7, wpick([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], j => POSW[j])); }
 }
 function academyJob() { G.ac.pros = []; G.ac.last = null; G.ac.res = []; G.ac.in = null; if (G.day >= sday(11, 1) && G.day < sday(5, 1)) newProspects(); }
 function academyDay() { ycDay(); if (G.day === sday(11, 1)) newProspects(); if (G.day === sday(5, 14)) decisionDay(); if (G.day === sday(1, 8)) { const d = u18Of(G.club), p = u18Pos(G.club), e = d.exp.indexOf(G.club) + 1; mail('academy', `Under-18s: ${ord(p)} at the halfway point`, `${d.n}. The staff expected about ${ord(e)}. ${p <= e - 3 ? 'Other academies have started asking what you are doing.' : p > e + 3 ? 'If it stays like this, some families will look elsewhere.' : 'Much as planned.'}`, { acad: 1 }); } }
