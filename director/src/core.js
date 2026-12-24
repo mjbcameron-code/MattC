@@ -108,7 +108,7 @@ const isEng = c => lg(c).country === 'England';
 const age = p => Math.floor((G.day - p.b) / 365.25);
 const squad = ci => (G.sq || indexSquads())[ci] || [];
 function indexSquads() { const s = G.clubs.map(() => []); for (const p of G.players) if (p.c >= 0 && !p.x) s[p.c].push(p); Object.defineProperty(G, 'sq', { value: s, writable: true, configurable: true, enumerable: false }); return s; }
-function moveTo(p, ci) { if (G.sq) { if (p.c >= 0) { const a = G.sq[p.c], i = a.indexOf(p); if (i >= 0) a.splice(i, 1); } if (ci >= 0) G.sq[ci].push(p); } p.c = ci; }
+function moveTo(p, ci) { if (G.kn && p.c === G.club && ci !== G.club) G.kn[p.id] = Math.max(G.kn[p.id] || 0, 88); if (G.sq) { if (p.c >= 0) { const a = G.sq[p.c], i = a.indexOf(p); if (i >= 0) a.splice(i, 1); } if (ci >= 0) G.sq[ci].push(p); } p.c = ci; }
 const owned = ci => G.players.filter(p => p.own === ci && !p.x);
 const inWindow = (d = G.day) => (d >= sday(7, 1) && d <= G.win[0]) || (d >= sday(1, 1) && d <= G.win[1]);
 const windowEnd = () => G.day <= G.win[0] ? G.win[0] : G.day <= G.win[1] ? G.win[1] : -1;
@@ -154,20 +154,24 @@ const yrsLeft = p => p.ce - G.season - 1;
 const lvl = ci => { const a = squad(ci).map(p => p.ab).sort((x, y) => y - x).slice(0, 14); return a.length < 11 ? 30 : avg(a); };
 
 // ---------- what you know, as opposed to what is true ----------
-function know(p) {
-  if (p.own === G.club || p.c === G.club) return 92 + me().dep.data;
+const ours = p => p.own === G.club || p.c === G.club;
+function know(p) { // 0-100. Your own players are an open book; everyone else starts vague and gets clearer the more you watch
+  if (ours(p)) return 100;
   const c = p.c >= 0 ? C(p.c) : null, d = me().dep;
-  let k = 8 + d.scouting * 4 + d.data * 4;
-  if (!c) k += 10; else if (c.lg === me().lg) k += 28; else if (isEng(c)) k += 18; else k += clamp((lg(c).str - 50) * .5, 0, 18);
-  if (p.ab > 78) k += (p.ab - 78) * 2;
+  let k = 4 + d.scouting * 2 + d.data * 2;
+  if (!c) k += 4; else k += (c.lg === me().lg ? 14 : isEng(c) ? 8 : clamp((lg(c).str - 50) * .2, 0, 8)) + clamp((c.rep - 66) * 1.1, 0, 30); // everybody sees the big clubs on television
   return clamp(Math.max(k, G.kn[p.id] || 0), 0, 97);
 }
 function est(p, what = 'ab') { // [low, high] the department would put in a report
-  const k = know(p), half = (1 - k / 100) * (what === 'pot' ? 17 : 12) + (what === 'pot' && age(p) < 23 ? 2.5 : .7);
-  const mid = p[what] + (hash(p.id, what === 'pot' ? 71 : 70) - .5) * 1.5 * half;
+  const k = know(p), pot = what === 'pot', a = age(p);
+  if (pot && a >= 27) return est(p, 'ab');
+  const half = ours(p) ? pot ? 1 + (5 - me().dep.data) * .3 + (a < 21 ? 2.5 : a < 24 ? 1.2 : 0) : .3 : pot ? 2 + (100 - k) * .21 + (a < 21 ? 2 : 0) : 1 + (100 - k) * .15;
+  const mid = p[what] + (hash(p.id, pot ? 71 : 70) - .5) * 1.5 * half;
   let lo = Math.round(mid - half), hi = Math.round(mid + half);
-  if (what === 'pot') { const e = est(p, 'ab'); if (age(p) >= 27) return e; lo = Math.max(lo, e[0]); hi = Math.max(hi, e[1]); }
+  if (pot) { const e = est(p, 'ab'); lo = Math.max(lo, e[0]); hi = Math.max(hi, e[1]); }
   return [clamp(lo, 1, 99), clamp(hi, 1, 99)];
 }
+const looks = p => ours(p) ? p.ab : estMid(p); // how good people at your club think he is
+const attW = p => { const k = know(p); return k > 88 ? 0 : k > 75 ? 1 : k > 60 ? 2 : k > 45 ? 4 : 9; }; // how far out the attribute reports can be; 9 means nobody has seen enough
 const estMid = (p, w) => { const e = est(p, w); return (e[0] + e[1]) / 2; };
-const seen = p => know(p) >= 65; // enough to talk about character and injuries
+const seen = p => know(p) >= 60; // enough to talk about character and injuries

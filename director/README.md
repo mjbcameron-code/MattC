@@ -28,6 +28,13 @@ Open `index.html` in a browser. There is nothing to install and no server. The g
 - **Facilities** (Club, Facilities): scouting, data, medical, training ground, matchday and fans, academy, and the stand.
 - **Contacts** (Market, Contacts): eight invented agencies share every player, and the other directors remember how you treat them. Three phone calls a week.
 
+## Who would come, and what you know
+
+- **Interest** compares where a player belongs with where the club is, then weighs how big a step down it is from his current club. Not playing, being unhappy or listed, a short contract and age all soften the step down. Loans are easier. Agents, reputation and style help at the margin, but they cannot bring a star to a small club. Rival clubs follow the same rules.
+- **Knowledge** of other clubs' players starts low. Better scouting and data departments, players in your own division and big clubs on television raise the starting point.
+- A scout learns about a player a week at a time, quickly at first and then slowly. Knowing one properly takes about two months. A scout can also work through the shortlist.
+- Ability, potential, attributes, wage, price guide, and what the head coach and owner say all follow what is known, not the truth.
+
 ## A level world over a long career
 
 - The game remembers how strong each division was, and how many players were rated 80, 85 and 90 or more, when a career began.

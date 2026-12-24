@@ -11,20 +11,36 @@ function askFor(p, to = G.club) { // what it really takes. Never shown to the pl
   k *= 1 + edge(p.own, SELL) * .015; if (G.day === windowEnd()) k *= hash(p.id, 77) < .45 ? .86 : 1.2;
   return nice(value(p) * k);
 }
-function guide(p) { // the price range your people would quote you
-  const s = (6 - me().dep.data) * .05 + (100 - know(p)) * .0035, mid = value(p) * (rankIn(p, p.own) < 11 ? 1.35 : 1.02) * (p.tl ? .8 : 1) * leaguePremium(me()) * (1 + (hash(p.id, 88) - .5) * s);
-  return [nice(mid * (1 - s)), nice(mid * (1 + s))];
+function guide(p) { // the price range your people would quote you, built on how good they think he is
+  if (ours(p)) return [nice(value(p) * .9), nice(value(p) * 1.15)];
+  const u = 1 - know(p) / 100, sp = 1.06 + (6 - me().dep.data) * .02 + u * .75, q = Object.assign({}, p, { ab: p.ab + (looks(p) - p.ab) * .6, pot: p.pot + (estMid(p, 'pot') - p.pot) * .6 });
+  const mid = value(q) * (rankIn(p, p.own) < 11 ? 1.35 : 1.02) * (p.tl ? .8 : 1) * leaguePremium(me());
+  return [nice(mid / sp), nice(mid * sp)];
 }
 const worth = (o, p) => o.up + (o.ins || 0) * .9 + (o.add || 0) * .45 + (o.so || 0) / 100 * value(p) * .55;
 const offerCost = o => o.up + (o.ins || 0);
-function interest(p, ci = G.club, role = 2) { // 0-100: how keen he is on you
-  const c = C(ci), fair = .9 * p.ab + 8, cur = p.c >= 0 ? C(p.own).rep : fair - 9, r = c.rep + (G.euro.some(e => e.tab[ci]) ? 2.5 : 0);
-  let s = 57 + (r - fair) * 2.1 + (r - cur) * 1.1 + [-10, -4, 4, 9][role];
-  if (p.c >= 0 && !isEng(C(p.c)) && isEng(c)) s += 9 - (20 - trait(p, 3)) * .35;
-  if (p.c >= 0) { s -= (trait(p, 2) - 10) * .8; if (rankIn(p) > 14) s += 9; if (p.mor < 45) s += 13; if (yrsLeft(p) < 1) s += 5; } else s += 14 + Math.min(20, (G.day - (p.fa ?? G.day)) / 7);
-  if (ci === G.club) s += relInt(p); if (age(p) > 30) s += 5; if (age(p) < 21) s += (c.dep.academy - 3) * 2;
-  if (ci === G.club) s += (G.career.rep - 45) * .18 + styleFit(p, coach() ? coach().style : c.style) * 4 - (G.leak && G.leak[p.id] ? 6 : 0);
+// Where a player belongs: the reputation of a club whose first team is as good as he is. The young carry some of their promise, and older players come down a little.
+const standing = p => { const a = age(p), ab = p.ab + (a < 23 ? (p.pot - p.ab) * .3 : 0); return clamp(41 + (ab - 45) * 1.2, 10, 100) - (a > 31 ? Math.min(9, (a - 31) * 1.5) : 0); };
+const HOME = ['England', 'Scotland', 'Wales', 'Northern Ireland', 'Republic of Ireland', 'Ireland'];
+const clubPull = c => c.rep + (G.euro.some(e => e.tab[c.id]) ? 2 : 0);
+function gapTo(p, ci = G.club, loan = 0) { // [club against the player, club against his current club, how much a step down bothers him]
+  const r = clubPull(C(ci)), free = p.c < 0, on = free ? 0 : C(p.own).rep;
+  return [r - standing(p) + (loan ? 8 : 0) + (free ? Math.min(12, (G.day - (p.fa ?? G.day)) / 20) : 0), free ? 0 : r - on, free ? 0 : clamp((.7 + trait(p, 1) * .03) * (rankIn(p) > 14 ? .5 : 1) * (p.tl ? .7 : 1) * (p.mor < 45 ? .6 : 1) * (yrsLeft(p) < 1 ? .8 : 1) * (age(p) > 32 ? .8 : 1) * (loan ? .3 : 1), .25, 1.3)];
+}
+function interest(p, ci = G.club, role = 2, loan = 0) { // 0-100: how keen he is. Under 40 he will not even talk
+  const c = C(ci), [up, step, minds] = gapTo(p, ci, loan), free = p.c < 0;
+  let s = 56 + [-8, -3, 3, 6][role] + (up > 0 ? Math.min(up * 1.1, 18) : up * 3) + (step > 0 ? Math.min(step, 16) : step * 1.8 * minds), x = 0;
+  if (free) x += 7; else { x -= (trait(p, 2) - 10) * .5; if (rankIn(p) > 14) x += 5; if (p.mor < 45) x += 8; if (yrsLeft(p) < 1) x += 3; if (p.tl) x += 4; }
+  if (isEng(c) && (free ? !HOME.includes(G.nat[p.nat]) : !isEng(C(p.c)))) x += (free ? [0, 0, -5, -12, -12, -14] : [0, 6, -1, -9, -9, -12])[lg(c).tier] - (10 - trait(p, 3)) * .3; if (age(p) < 21) x += (c.dep.academy - 3) * 2;
+  if (ci === G.club) x += clamp(relInt(p) + clamp((G.career.rep - c.rep) * .2, -5, 5) + styleFit(p, coach() ? coach().style : c.style) * 3 - (G.leak && G.leak[p.id] ? 6 : 0), -12, 12);
+  s += clamp(x, -16, 16); if (up < 0) s = Math.min(s, 74 + up * 3.6); // charm only goes so far
   return clamp(Math.round(s), 0, 100);
+}
+function whyNot(p, loan = 0) { // the main thing on his mind, in words
+  const [up, step, minds] = gapTo(p, G.club, loan), at = p.c >= 0 ? C(p.own).s : '';
+  if (up < -7) return 'He belongs at a bigger club than this, and he knows it.'; if (step * minds < -9) return `Leaving ${at} for here would be a big step down.`;
+  if (up < -3) return 'He thinks he can do a little better than this.'; if (step < -5 && minds < .6) return `It is a step down from ${at}, but he is not settled there.`; if (step < -4) return `It would be a step down from ${at}.`;
+  if (up > 8 || step > 8) return 'This would be the biggest club he could hope for.'; if (step > 3) return `It is a step up from ${at}.`; return p.c < 0 ? 'He needs a club, and this is about his level.' : 'This is about his level, so it comes down to the deal.';
 }
 function fairRole(p, ci = G.club) { const r = squad(ci).filter(q => q !== p && q.ab > p.ab).length; return age(p) < 20 && r > 13 ? 0 : r < 3 ? 3 : r < 12 ? 2 : r < 20 ? 1 : 0; }
 function demand(p, renew) {
@@ -71,7 +87,7 @@ function clubReply(d) {
   say(r > .9 ? `Close. ${money(c)} all in and it is done.` : r > .72 ? `Not enough. We would want nearer ${money(c)}.` : `A long way off. Our number starts at ${money(c)}.`);
   return `${s} want more for ${sur(p)}`;
 }
-function openTerms(d) { const p = P(d.pid); d.dem = demand(p); if (d.dem.i < 30) { d.stage = 'dead'; d.log.push([G.day, 'Agent', me().rep < .9 * p.ab ? 'With respect, he sees himself at a higher level than this.' : 'He has thought about it. It is not the right move for him.']); (G.snub ||= {})[p.id] = G.day + 60; return false; } d.tp = agRel(p) > 65 ? 4 : agRel(p) < 30 ? 2 : 3; return true; }
+function openTerms(d) { const p = P(d.pid); d.dem = demand(p); if (d.dem.i < 40) { d.stage = 'dead'; d.log.push([G.day, 'Agent', 'With respect, no. ' + whyNot(p)]); (G.snub ||= {})[p.id] = G.day + 60; return false; } d.tp = agRel(p) > 65 ? 4 : agRel(p) < 30 ? 2 : 3; return true; }
 function talk(d, o) { // reply from the agent is immediate
   const p = P(d.pid), s = termsScore(p, d.dem, o); d.to = o; const say = t => d.log.push([G.day, 'Agent', t]);
   d.log.push([G.day, 'You', `${wage(o.w)} a week, ${o.y} year${o.y > 1 ? 's' : ''}, ${ROLES[o.role].toLowerCase()}${o.rel ? ', ' + money(o.rel) + ' release clause' : ''}${o.bonus ? ', ' + money(o.bonus) + ' signing bonus' : ''}`]);
@@ -83,13 +99,14 @@ function talk(d, o) { // reply from the agent is immediate
 function ownerSays(p, fee, w) { // 0 veto, 1 grumble, 2 happy
   const a = G.owner, ag = age(p), b = G.fin.bud0 || 1, top = Math.max(...squad(G.club).map(q => q.w), 1);
   if (a === 'trader' && ag >= 28 && fee > b * .12) return [0, `"He is ${ag}. Who do we sell him to?"`]; if (a === 'custodian' && w > top * 1.35) return [0, '"That wage changes the whole dressing room. I will not sign it."'];
-  if (a === 'investor' && costRatio(w, fee / 4) > TIER[lg(me()).tier].cap - .02) return [0, '"Our cost ratio cannot take it. The model says no."']; if (a === 'benefactor' && fee > b * .15 && p.ab < me().lvl - 1) return [1, '"That is a lot of money for a squad player."'];
-  if (a === 'showman' && p.ab < me().lvl - 3 && fee > b * .1) return [1, '"Never heard of him. Will he sell a shirt?"']; if (fee > b * .75 && a !== 'benefactor') return [1, '"One player, that much of the budget? On your head be it."'];
-  return [2, a === 'showman' && p.ab > me().lvl + 2 ? '"Now that is a signing. Get me in the photo."' : '"Your department, your call."'];
+  if (a === 'investor' && costRatio(w, fee / 4) > TIER[lg(me()).tier].cap - .02) return [0, '"Our cost ratio cannot take it. The model says no."']; if (a === 'benefactor' && fee > b * .15 && looks(p) < me().lvl - 1) return [1, '"That is a lot of money for a squad player."'];
+  if (a === 'showman' && looks(p) < me().lvl - 3 && fee > b * .1) return [1, '"Never heard of him. Will he sell a shirt?"']; if (fee > b * .75 && a !== 'benefactor') return [1, '"One player, that much of the budget? On your head be it."'];
+  return [2, a === 'showman' && looks(p) > me().lvl + 2 ? '"Now that is a signing. Get me in the photo."' : '"Your department, your call."'];
 }
 function coachSays(p) {
-  const k = coach(); if (!k) return [1, 'No head coach in place.']; const f = styleFit(p, k.style), slots = FORMS[k.form], best = squad(G.club).filter(q => q.pos === p.pos && q !== p).sort((a, b) => b.ab - a.ab), need = !best[0] || p.ab > best[0].ab || best.length < 2;
-  const e = p.ab + f * 4 + gauss0(p.id, 44, 3) - (age(p) < 21 ? (12 - k.youth) * .5 : 0); if (slots.every(s => posFit(p, s) < .85)) return [0, `"There is no place for a ${POSN[p.pos].toLowerCase()} in my ${k.form}."`];
+  const k = coach(); if (!k) return [1, 'No head coach in place.']; const f = styleFit(p, k.style), slots = FORMS[k.form], best = squad(G.club).filter(q => q.pos === p.pos && q !== p).sort((a, b) => b.ab - a.ab), v = looks(p), need = !best[0] || v > best[0].ab || best.length < 2;
+  const e = v + f * 4 + gauss0(p.id, 44, 3) - (age(p) < 21 ? (12 - k.youth) * .5 : 0); if (slots.every(s => posFit(p, s) < .85)) return [0, `"There is no place for a ${POSN[p.pos].toLowerCase()} in my ${k.form}."`];
+  if (!ours(p) && know(p) < 36) return [1, '"I have not seen enough of him to say. Get him watched first."'];
   if (e > me().lvl + 1 && need) return [2, '"Yes. Get him and I will play him."']; if (f < -.35) return [0, `"Good player, wrong player. He does not suit ${STYLES[k.style].n.toLowerCase()} football."`];
   return e > me().lvl - 4 ? [1, '"Useful. I would not say no."'] : [0, '"He is not good enough for what we are trying to do."'];
 }
@@ -124,7 +141,7 @@ function transfer(p, to, fee, o = {}) {
 
 // ---------- loans ----------
 function loanAsk(p) { // will the parent club lend him to you, and on what split
-  if (age(p) > 24 && !p.tl) return null; const r = rankIn(p, p.own); if (r < 14 && !p.tl) return null; if (C(p.own).rep < me().rep - 4) return null; return { lw: clamp(.35 + (p.ab - me().lvl) * .05 + hash(p.id, G.season) * .3, .3, 1), i: interest(p, G.club, fairRole(p)) + 18 };
+  if (age(p) > 24 && !p.tl) return null; const r = rankIn(p, p.own); if (r < 14 && !p.tl) return null; if (C(p.own).rep < me().rep - 4) return null; return { lw: clamp(.35 + (p.ab - me().lvl) * .05 + hash(p.id, G.season) * .3, .3, 1), i: interest(p, G.club, fairRole(p), 1) };
 }
 function loanIn(pid) {
   const p = P(pid), a = loanAsk(p); if (!a) return `${C(p.own).s} will not lend him out.`; if (a.i < 40) return 'He would rather stay and fight for his place.'; if (squad(G.club).filter(q => q.own !== G.club).length >= 6) return 'You already have six loan players, which is the most you can register.';
@@ -202,7 +219,7 @@ function rivalBids() { // shortlisted players do not vanish without a warning
 }
 function suggest(pos, n = 4) { // your staff's shopping list: only as good as what they know
   const L = me().lvl, b = Math.max(G.fin.bud, 1), room = Math.max(wageRoom(), 0), out = [];
-  for (const p of G.players) { if (p.x || p.own === G.club || p.c !== p.own || p.ab < L - 7 || p.ab > L + 12 || posFit(p, pos) < .95 || know(p) < 25 && hash(p.id, G.season) > me().dep.scouting * .16) continue; const q = estMid(p), g = p.c < 0 ? [0, 0] : guide(p), m = (g[0] + g[1]) / 2; if (q < L - 3 || m > b * 1.05 || p.w > Math.max(room, 1) * 1.15 || interest(p, G.club, fairRole(p)) < 48 || p.jwin === winKey()) continue; out.push([p, q + (age(p) < 24 ? (estMid(p, 'pot') - q) * .3 : 0) - Math.max(0, age(p) - 28) * .8 - m / b * 3, m]); }
+  for (const p of G.players) { if (p.x || p.own === G.club || p.c !== p.own || posFit(p, pos) < .95 || know(p) < 34 && hash(p.id, G.season) > me().dep.scouting * .16) continue; const q = estMid(p), g = p.c < 0 ? [0, 0] : guide(p), m = (g[0] + g[1]) / 2; if (q < L - 3 || q > L + 14 || m > b * 1.05 || p.w > Math.max(room, 1) * 1.15 || interest(p, G.club, fairRole(p)) < 48 || p.jwin === winKey()) continue; out.push([p, q + (age(p) < 24 ? (estMid(p, 'pot') - q) * .3 : 0) - Math.max(0, age(p) - 28) * .8 - m / b * 3 - (100 - know(p)) * .04, m]); }
   return out.sort((a, b) => b[1] - a[1]).slice(0, n);
 }
 function marketDay() {
