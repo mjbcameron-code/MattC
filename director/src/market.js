@@ -8,7 +8,7 @@ function askFor(p, to = G.club) { // what it really takes. Never shown to the pl
   if (p.tl) k *= .82; if (p.mor < 40) k *= .88; if (c.rep > C(to).rep + 6) k *= 1.08; if (p.jy === G.season) k *= 1.3;
   if (c.lg === C(to).lg) k *= 1.08;
   k *= leaguePremium(C(to)) * (.9 + hash(p.id, G.season * 31 + (G.day > sday(12, 1) ? 1 : 0)) * .34);
-  if (G.day === windowEnd()) k *= hash(p.id, 77) < .45 ? .86 : 1.2;
+  k *= 1 + edge(p.own, SELL) * .015; if (G.day === windowEnd()) k *= hash(p.id, 77) < .45 ? .86 : 1.2;
   return nice(value(p) * k);
 }
 function guide(p) { // the price range your people would quote you
@@ -137,7 +137,7 @@ function loanTakers(p) { return G.clubs.filter(c => isEng(c) && c.id !== G.club 
 function incoming(p, c, k = 1) {
   if (['BRA1', 'ARG1', 'JAP1', 'RSK1', 'MEXA'].includes(lg(c).id) && G.nat[p.nat] !== lg(c).country) return;
   if (G.bids.some(b => b.pid === p.id && b.stage === 'open')) return; const v = value(p), want = clamp(.95 + rnd() * .5 + (p.ab - c.lvl) * .03, .8, 1.7) * (p.tl ? .82 : 1) * leaguePremium(c), max = nice(Math.min(v * want * k, c.bud * .95)); if (max < v * .5) return;
-  const fee = nice(max * (.68 + rnd() * .2)), b = { id: G.msgId++, pid: p.id, from: c.id, fee, max, pat: 3, stage: 'open', exp: Math.min(G.day + 7, windowEnd() > 0 ? windowEnd() : G.day + 7), log: [[G.day, C(c.id).s, `offer ${money(fee)}`]] };
+  const fee = nice(max * (.68 + rnd() * .2 - edge(c.id, BUY) * .012)), b = { id: G.msgId++, pid: p.id, from: c.id, fee, max, pat: 3, stage: 'open', exp: Math.min(G.day + 7, windowEnd() > 0 ? windowEnd() : G.day + 7), log: [[G.day, C(c.id).s, `offer ${money(fee)}`]] };
   G.bids.unshift(b); mail('bid', `${c.s} bid ${money(fee)} for ${sur(p)}`, '', { bid: b.id }); return b;
 }
 function views(p, fee) { // what everyone in the building thinks of a sale
@@ -170,18 +170,18 @@ function aiShop(c) {
   const s = squad(c.id); if (s.length >= 31) return; const k = G.coaches[c.coach], slots = FORMS[k ? k.form : '4-3-3'], g = POS.map(() => []); s.forEach(p => g[p.pos].push(p.ab));
   let need = -1, worst = 1e9; for (let i = 0; i < 10; i++) { const n = slots.filter(x => x === i).length; if (!n) continue; const a = g[i].sort((x, y) => y - x); const q = (a[n - 1] ?? c.lvl - 14) + (a.length < n + 1 ? -4 : 0) + rnd() * 5; if (q < worst) { worst = q; need = i; } }
   if (need < 0 || worst > c.lvl + 2 && s.length > 23) return; let best = null, bs = 0; const pool = G.pp[need];
-  for (let i = 0, look = dirOf(c.id) ? 14 + dirOf(c.id).q * .2 : 26; i < look; i++) { // a sharper director sees more players
+  for (let i = 0, look = 26 + edge(c.id, REC) * 1.6; i < look; i++) { // a sharper director sees more players
     const p = pool[Math.floor(rnd() * pool.length)]; if (!p || p.own === c.id || p.jwin === winKey() || p.x || p.own !== p.c) continue; if (p.ab < c.lvl - 5 || p.ab > c.lvl + 7) continue;
     const price = p.c < 0 ? 0 : value(p) * (rankIn(p) < 6 ? 1.45 : 1.1) * (p.tl ? .8 : 1) * leaguePremium(c); if (price > c.bud * .8) continue; if (p.c >= 0 && p.own !== G.club && squad(p.c).length < 19) continue;
     if (interest(p, c.id, 2) < 48) continue; const sc = p.ab - worst + (p.pot - p.ab) * .3 - Math.max(0, age(p) - 28) * .9 - price / (c.bud + 1) * 3; if (sc > bs) { bs = sc; best = [p, price]; }
   }
   if (!best) return; const [p, price] = best; if (p.own === G.club) { incoming(p, c); return; }
   if (p.rb) return; if (p.c >= 0 && G.short.includes(p.id) && G.day < windowEnd() - 3) { p.rb = 1; (G.rb ||= []).push([p.id, c.id, G.day + 3, price, p.own]); mail('deal', `${c.s} have bid for ${sur(p)}`, `He is on your shortlist.${dirOf(c.id) ? ` ${dirOf(c.id).n} is leading it.` : ''} ${C(p.own).s} are thinking about it. You have about three days to get your own offer agreed and signed, or watch him go.`, { pid: p.id }); return; }
-  const d = G.deals.find(d => d.pid === p.id && !['dead', 'done'].includes(d.stage)); transfer(p, c.id, nice(price * (.9 + rnd() * .3)), { y: age(p) > 30 ? 2 : 4, w: nwage(Math.max(p.w * 1.05, mktWage(p.ab, isEng(c) ? lg(c).tier : 2, age(p)))) });
+  const d = G.deals.find(d => d.pid === p.id && !['dead', 'done'].includes(d.stage)); transfer(p, c.id, nice(price * (.9 + rnd() * .3) * (1 - edge(c.id, BUY) * .015)), { y: age(p) > 30 ? 2 : 4, w: nwage(Math.max(p.w * 1.05, mktWage(p.ab, isEng(c) ? lg(c).tier : 2, age(p)))) });
   if (d) { d.stage = 'dead'; duel(dirOf(c.id), 0, `${c.s} signed ${p.n} while you were talking`); mail('deal', `Beaten to ${sur(p)}`, `${p.n} has signed for ${c.s} while you were still talking.`, { pid: p.id }); }
 }
 function rivalBids() { // shortlisted players do not vanish without a warning
-  for (const r of (G.rb || []).filter(r => G.day >= r[2])) { const p = P(r[0]); p.rb = 0; if (p.x || p.own !== r[4] || p.c !== p.own || p.jwin === winKey()) continue; if (chance(.25)) { mail('deal', `${sur(p)} stays put, for now`, `${C(r[4]).s} turned ${C(r[1]).s} down. They now know what he is worth.`, { pid: p.id }); continue; }
+  for (const r of (G.rb || []).filter(r => G.day >= r[2])) { const p = P(r[0]); p.rb = 0; if (p.x || p.own !== r[4] || p.c !== p.own || p.jwin === winKey()) continue; if (chance(.25 - edge(r[1], BUY) * .02)) { mail('deal', `${sur(p)} stays put, for now`, `${C(r[4]).s} turned ${C(r[1]).s} down. They now know what he is worth.`, { pid: p.id }); continue; }
     transfer(p, r[1], nice(r[3] * (.9 + rnd() * .3)), { y: age(p) > 30 ? 2 : 4, w: nwage(Math.max(p.w * 1.05, mktWage(p.ab, isEng(C(r[1])) ? lg(C(r[1])).tier : 2, age(p)))) }); const sl = G.short.includes(p.id); G.short = G.short.filter(i => i !== p.id); const d = G.deals.find(d => d.pid === p.id && !['dead', 'done'].includes(d.stage)); if (d) d.stage = 'dead'; if (d || sl) duel(dirOf(r[1]), 0, `${C(r[1]).s} signed ${p.n} ahead of you`); mail('deal', `${sur(p)} signs for ${C(r[1]).s}`, d ? 'You were still talking.' : sl ? 'One to cross off the shortlist.' : 'You left that one to them.', { pid: p.id }); }
   if (G.rb) G.rb = G.rb.filter(r => G.day < r[2]);
 }

@@ -26,7 +26,7 @@ Names, clubs, ages, positions, contract years and loans come from [salimt/footba
 - Ability, potential, wages, budgets and personality are estimates or inventions for the game, not facts about real people.
 - Club capacities, attendances, colours and head coaches were entered by hand and may contain mistakes.
 - Smaller foreign leagues are simplified.
-- **Directors of football** are the people reported as leading football or recruitment at 70 clubs, looked up in press reports in December 2026. Job titles vary, some reports were older or single-source, and people move. The rest have invented names, marked in the game, and any name can be corrected there. Their ratings and everything they do in the game are fiction.
+- **Directors of football** are the people reported as leading football or recruitment at 69 clubs, looked up in press reports in December 2026. Job titles vary, some reports were older or single-source, and people move. The rest have invented names, marked in the game, and any name can be corrected there. Each has six skills out of 20 and an overall ability out of 100. For real people those are an opinion written for this game from their reported career and level, not a published score. Everything they do in the game is fiction.
 
 To rebuild: put the dataset's CSV files in one folder and run `python3 -I tools/build_db.py <folder>`.
 
@@ -56,6 +56,6 @@ Not affiliated with Boss 01/02, Championship Manager, Football Chairman, or any 
 
 - **Legacy score** (Club, Legacy): every season is marked on finish against expectation, owner objectives, promotion, trophies and sales profit, then graded A+ to E. Achievements and challenges add points, sackings take them away, and the chosen difficulty multiplies the total.
 - **Directors' table**: all 92 clubs in the top four divisions, marked by the same finish, promotion and trophy formula.
-- **The other directors** (`src/rivals.js`): 92 of them, marked by the same formula, and the points follow the person. They bid against you, go for your coach, get linked with jobs, move, and apply for the same vacancies as you. One is your rival each season.
+- **The other directors** (`src/rivals.js`): 92 of them, marked by the same formula, and the points follow the person. They bid against you, go for your coach, get linked with jobs, move, and apply for the same vacancies as you. One is your rival each season. Skills (recruitment, buying, selling, youth, people, planning) are compared with what is normal for the club's size, and the difference decides how well they do each part of the job.
 - **39 achievements** and **8 challenges** (`src/success.js`). A middling test bot wins about 40% of the easy challenges and none of the hardest, which have not been shown to be winnable yet.
 - **Saves**: automatic on every Continue, three slots, and export to a file. Saves, best careers and an imported pack stay in the browser. An imported pack is the default from then on.
