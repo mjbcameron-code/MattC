@@ -1,5 +1,5 @@
 const test = require('node:test'), eq = require('node:assert').deepStrictEqual;
-const { D, H, parse, nextDate, suggest, columns, normEvent, slice } = require('../js/core.js');
+const { D, H, parse, nextDate, suggest, columns, normEvent, slice, weather } = require('../js/core.js');
 const today = '2026-12-27'; // a Sunday
 const p = (s, base = today) => parse(s, base, today);
 const pick = (o, ...k) => Object.fromEntries(k.map(x => [x, o[x]]));
@@ -39,6 +39,14 @@ test('suggested times avoid events and put priority first', () => {
   eq(suggest([{ id: 'a', dur: 60 }], [], 540, 570), {});
 });
 test('overlap columns', () => eq(columns([{ s: 0, e: 60 }, { s: 30, e: 90 }, { s: 90, e: 100 }]).map(b => [b.col, b.cols]), [[0, 2], [1, 2], [0, 1]]));
+test('weather titles from different feeds', () => {
+  const w = (t, n) => { const r = weather(t, n); return r && [r.sky, r.hi, r.lo]; };
+  eq(w('🌦️ 1°/5°', '🌦️ Light rain\n⚡️ Pressure 1017 hPa'), ['rain', 5, 1]); eq(w('☁️ -3°/-1°'), ['cloud', -1, -3]);
+  eq(w('⛅ 9°/4°'), ['part', 9, 4]); eq(w('🌧️ 12°'), ['rain', 12, null]); eq(w('⛅️ 20°', 'Low: 11°C, wind 14 km/h'), ['part', 20, 11]);
+  eq(w('Light rain, High 9°C Low -2°C'), ['rain', 9, -2]); eq(w('8–14°C Partly cloudy'), ['part', 14, 8]); eq(w('-5 to -1 °C snow'), ['snow', -1, -5]);
+  eq(w('3|-2❄12㎜11.2⇶'), ['snow', 3, -2]); eq(w('Sunny 20°C (68°F)'), ['sun', 20, null]); eq(w('☁️ 11.6° / 3.2°'), ['cloud', 11, 3]);
+  eq(w('Newcastle 2-1 Leeds'), null); eq(w('Dentist'), null);
+});
 test('events', () => {
   const e = normEvent({ id: 1, summary: 'Hol', start: { date: '2026-12-28' }, end: { date: '2026-12-29' } }, 'c');
   eq([e.from, e.to, e.allDay], ['2026-12-28', '2026-12-28', true]);

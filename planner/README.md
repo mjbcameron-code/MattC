@@ -23,5 +23,8 @@ devices through a private per-person database and reads Google Calendar.
 
 **Tests:** `node tests/core.test.js` for the logic, `node tests/e2e.js` for the page (needs Playwright).
 
+**Forecast:** comes from whichever subscribed calendar looks like weather (by name, or by titles with temperatures), or the one picked in Settings.
+`Core.weather` reads the event titles; add new title styles there and to its test.
+
 **Quick add:** `Call Sam tomorrow 3pm for 30m #work @Clients !!`, also `every weekday`, `fri 2-3:30pm`, `31 jan`, `in 2 weeks`, `someday`.
 **Keys:** `n` new task, `t` today, `p` plan your day, `/` search, `l` lens, `1` to `5` tabs, arrows to turn pages, `Ctrl/Cmd+Z` undo.

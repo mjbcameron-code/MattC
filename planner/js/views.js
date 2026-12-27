@@ -6,7 +6,7 @@ const vals = c => Object.values(S[c]);
 
 const DEFAULTS = {
   layout: 'desk', paper: 'charcoal', scene: 'hills', start: 0, from: '09:00', to: '17:30', hideCals: [], hide: [],
-  sections: ['agenda', 'journal', 'jotter', 'running', 'outstanding', 'tasks', 'focus', 'habits'],
+  sections: ['agenda', 'journal', 'jotter', 'forecast', 'running', 'outstanding', 'tasks', 'focus', 'habits'],
   intents: [{ id: 'hol', name: 'Holiday', c: 1 }, { id: 'focus', name: 'Deep work', c: 2 }, { id: 'travel', name: 'Travel', c: 3 }, { id: 'dead', name: 'Deadline', c: 4 }, { id: 'rest', name: 'Rest', c: 5 }],
 };
 const cfg = () => {
@@ -15,7 +15,7 @@ const cfg = () => {
 };
 // Calendars to leave out right now: the hidden ones, or all but one while soloing.
 const hid = () => ui.solo ? Cal.st.cals.map(c => c.id).filter(id => id !== ui.solo) : cfg().hideCals;
-const SECTION = { agenda: 'Agenda', outstanding: 'Outstanding', tasks: 'To do', focus: 'Focus', habits: 'Habits', journal: 'Journal', jotter: 'Jotter', running: 'Running today' };
+const SECTION = { agenda: 'Agenda', outstanding: 'Outstanding', tasks: 'To do', focus: 'Focus', habits: 'Habits', journal: 'Journal', jotter: 'Jotter', running: 'Running today', forecast: 'Forecast' };
 const PAPERS = { charcoal: 'Charcoal', foolscap: 'Foolscap', ledger: 'Ledger', manila: 'Manila', blueprint: 'Blueprint' };
 const PRI = ['None', 'Low', 'Medium', 'High'];
 
@@ -77,6 +77,13 @@ const hm = m => m % 60 ? Math.floor(m / 60) + ':' + Core.pad(m % 60) : m / 60 + 
 const eventRow = e => `<li class="event h${e.hue}" data-k="${esc(e.id)}"><button data-a="event" data-id="${esc(e.id)}"><b>${e.allDay ? 'All day' : T.str(e.s) + '–' + T.str(e.e % 1440)}</b><span>${esc(e.title)}</span>${e.where ? `<small>${esc(e.where)}</small>` : ''}</button></li>`;
 
 // ---------- daily sections: add a function here and a name in SECTION to get a new one ----------
+// Weather: icons and words for each kind of sky.
+const SKY = { storm: 'Thunderstorms', snow: 'Snow', rain: 'Rain', fog: 'Fog', part: 'Sunny spells', cloud: 'Cloudy', wind: 'Windy', sun: 'Sunny' };
+const wxSay = w => `${SKY[w.sky] ? SKY[w.sky] + ', ' : ''}${w.lo == null ? '' : w.lo + ' to '}${w.hi} degrees`;
+const sky = (k, n) => {
+  const cl = '<path class="wc" d="M9 24a5.500 5.500 0 0 1 .6-11A7.500 7.500 0 0 1 24 14.500 4.800 4.800 0 0 1 24 24z"/>', orb = (x, y, r) => `<circle class="ws" cx="${x}" cy="${y}" r="${r}"/>`, drops = (c, d) => `<path class="${c}" d="${d}"/>`;
+  return `<svg viewBox="0 0 32 32" width="${n}" height="${n}" class="sky" aria-hidden="true">${{ sun: orb(16, 16, 7) + drops('wr', 'M16 3v3M16 26v3M3 16h3M26 16h3M7 7l2 2M23 23l2 2M7 25l2-2M23 9l2-2'), part: orb(21, 11, 6) + cl, cloud: cl, rain: cl + drops('wd', 'M11 27l-1 3M17 27l-1 3M23 27l-1 3'), snow: cl + drops('wf', 'M11 28h.01M17 30h.01M23 28h.01'), storm: cl + drops('wr', 'M18 20l-4 5h4l-3 5'), fog: drops('wl', 'M6 11h20M4 16h24M7 21h18'), wind: drops('wl', 'M4 12h15a3 3 0 1 0-3-3M4 17h21a3 3 0 1 1-3 3M4 22h10') }[k] || ''}</svg>`;
+};
 const Section = {
   agenda(d) {
     const evs = Q.events(d), ts = Q.day(d).filter(t => t.time), now = new Date().getHours() * 60 + new Date().getMinutes();
@@ -84,6 +91,13 @@ const Section = {
     if (d === D.of() && all.some(x => x.s >= 0)) { const i = all.findIndex(x => x.s > now); all.splice(i < 0 ? all.length : i, 0, { h: `<li class="now" data-k="now"><span>${T.str(now)}</span></li>` }); }
     const err = Cal.st.err ? `<p class="hint">${esc(Cal.st.err)} <button class="link" data-a="calRetry">Try again</button></p>` : '';
     return `<ul class="tasks">${all.map(x => x.h).join('')}</ul>${all.length ? '' : `<p class="hint">Nothing at a set time.</p>`}${err}`;
+  },
+  forecast(d) {
+    if (!Cal.st.on || d < D.of()) return null;
+    if (!Cal.weather) return Cal.st.pick === 'off' ? null : `<p class="hint">No weather calendar yet. <button class="link" data-a="wxHelp">Show me how to add one</button></p>`;
+    const days = [0, 1, 2, 3, 4, 5, 6].map(i => D.add(d, i)).map(x => [x, Cal.forecast(x)]);
+    if (!days.some(x => x[1])) return `<p class="hint">${Cal.st.loading ? 'Fetching the forecast…' : d === D.of() ? `${esc(Cal.weather.name)} has no forecast in it yet. Google can take a day to fill a new calendar.` : 'Too far ahead for a forecast.'}</p>`;
+    return `<div class="wx">${days.map(([x, w]) => `<button data-a="day" data-v="${x}" aria-label="${D.fmt(x, { weekday: 'long' })}: ${w ? wxSay(w) : 'no forecast'}"><small>${x === D.of() ? 'Today' : D.fmt(x, { weekday: 'short' })}</small>${w ? sky(w.sky, 34) + `<b>${w.hi}°</b><i>${w.lo == null ? '' : w.lo + '°'}</i>` : '<b>–</b>'}</button>`).join('')}</div>`;
   },
   running(d) {
     const es = Q.events(d).filter(e => e.allDay); if (!es.length) return null;
@@ -235,7 +249,8 @@ function Week() {
     const d = D.add(w, i), m = Q.mark(d), evs = ui.filter ? [] : Q.events(d), all = evs.filter(e => e.allDay);
     const rows = [...evs.filter(e => !e.allDay).map(e => [e.s, `<li class="wk h${e.hue} ${isPast(e, d) ? 'past' : ''}" data-k="${esc(e.id)}"><time>${hm(e.s)}</time>${I(IC.cal, 20)}<button data-a="event" data-id="${esc(e.id)}">${esc(e.title)}</button></li>`]),
       ...Q.day(d).filter(match).map(t => [t.time ? T.min(t.time) : 1441, `<li class="wk tsk ${t.done ? 'past' : ''}" data-k="${esc(t.id)}"><time>${t.time ? hm(T.min(t.time)) : `<span class="grip" data-grip="${esc(t.id)}">${I(IC.grip, 16)}</span>`}</time>${tick(t)}<button data-a="edit" data-id="${esc(t.id)}">${esc(t.title)}</button></li>`])].sort((a, b) => a[0] - b[0]);
-    return `<section data-drop-day="${d}" class="${d === today ? 'today' : ''} ${m ? 'marked i' + m.c : ''}"><button class="wd" data-a="day" data-v="${d}" aria-label="${D.fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}"><b>${+d.slice(8)}</b><small>${D.fmt(d, { weekday: 'short' })}</small></button><div>${m ? `<span class="mark i${m.c}">${esc(m.cap || m.name)}</span>` : ''}${all.map(e => `<button class="chip h${e.hue} ${e.to < today ? 'past' : ''}" data-a="event" data-id="${esc(e.id)}">${esc(e.title)}</button>`).join('')}${all.length || m ? '<hr>' : ''}<ul>${rows.map(r => r[1]).join('')}</ul><button class="addhere" data-a="newOn" data-v="${d}" aria-label="Add a task on ${D.fmt(d, { weekday: 'long' })}">${I(IC.plus, 16)}</button></div></section>`;
+    const f = d >= today && Cal.forecast(d);
+    return `<section data-drop-day="${d}" class="${d === today ? 'today' : ''} ${m ? 'marked i' + m.c : ''}"><button class="wd" data-a="day" data-v="${d}" aria-label="${D.fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}"><b>${+d.slice(8)}</b><small>${D.fmt(d, { weekday: 'short' })}</small></button><div>${f ? `<span class="wday" role="img" aria-label="${wxSay(f)}">${sky(f.sky, 22)}${f.hi}°</span>` : ''}${m ? `<span class="mark i${m.c}">${esc(m.cap || m.name)}</span>` : ''}${all.map(e => `<button class="chip h${e.hue} ${e.to < today ? 'past' : ''}" data-a="event" data-id="${esc(e.id)}">${esc(e.title)}</button>`).join('')}${all.length || m ? '<hr>' : ''}<ul>${rows.map(r => r[1]).join('')}</ul><button class="addhere" data-a="newOn" data-v="${d}" aria-label="Add a task on ${D.fmt(d, { weekday: 'long' })}">${I(IC.plus, 16)}</button></div></section>`;
   };
   return `<div class="week"><div>${[0, 1, 2].map(day).join('')}</div><div>${[3, 4, 5, 6].map(day).join('')}</div></div>`;
 }
@@ -320,7 +335,7 @@ function Journal() {
 // ---------- lens: one ribbon per calendar, fatter with more of the day left ----------
 const leftToday = id => Cal.on(D.of(), Cal.st.cals.map(c => c.id).filter(x => x !== id)).filter(e => !e.allDay).reduce((n, e) => n + Math.max(0, e.e - Math.max(e.s, nowMin())), 0);
 function Lens(size) {
-  const cs = Cal.st.cals.filter(c => !hid().includes(c.id)).slice(0, 14), n = Math.max(cs.length, 7);
+  const cs = Cal.plain().filter(c => !hid().includes(c.id)).slice(0, 14), n = Math.max(cs.length, 7);
   return `<svg viewBox="-50 -50 100 100" width="${size}" height="${size}" aria-hidden="true">${Array.from({ length: n }, (_, i) => { const c = cs[i], on = c && leftToday(c.id); return `<path class="${c ? 'h' + Cal.st.cals.indexOf(c) % 8 : 'off'}" transform="rotate(${i * 360 / n})" d="${on ? 'M-3-45C10-49 17-35 9-26 6-22 5-19 2-16 3-23-14-38-3-45z' : 'M-2-44C9-43 17-36 19-25 14-33 7-39-2-40-5-41-5-44-2-44z'}"/>`; }).join('')}</svg>`;
 }
 
@@ -329,10 +344,11 @@ const field = (l, h) => `<label class="f"><span>${l}</span>${h}</label>`;
 const sel = (k, opts, v) => `<select id="d-${k}" data-d="${k}">${opts.map(([a, b]) => `<option value="${a}" ${String(a) === String(v ?? '') ? 'selected' : ''}>${b}</option>`).join('')}</select>`;
 const inp = (k, v, type = 'text', more = '') => `<input id="d-${k}" data-d="${k}" type="${type}" value="${esc(v)}" ${more} autocomplete="off">`;
 const Sheet = {
+  weather: ({ d, link }) => `<h2>Add a weather calendar</h2><p>Your planner reads the forecast from a free calendar you subscribe to in Google. Do this on a computer: Google's phone app can't add one.</p><ol class="steps"><li>${field('Your town, with its country so you get the right one', `<input id="d-town" data-d="town" value="${esc(d.town)}" placeholder="Leeds, GB" autocomplete="off">`)}<button class="solid" data-a="wxLink">Copy my link</button>${link ? `<input id="wx-link" class="wxl" readonly value="${esc(link)}" aria-label="Your weather link">` : ''}</li><li>Open <a href="https://calendar.google.com/calendar/r/settings/addbyurl" target="_blank" rel="noopener">Google Calendar, Add by URL</a>, paste the link and choose Add calendar.</li><li>Come back here and choose Check again.</li></ol><p class="hint">The forecast is from <a href="https://weather-in-calendar.com/" target="_blank" rel="noopener">Weather in Calendar</a>. Google decides when to refresh it, so use it to plan the week, not to dodge the next shower.</p><footer><button class="soft" data-a="wxCheck">Check again</button></footer>`,
   lens() {
     const c = cfg(), tg = (k, ic, l) => `<button class="tog" data-a="flip" data-v="${k}" aria-pressed="${!c.hide.includes(k)}">${I(IC[ic], 18)} ${l}</button>`, act = (a, ic, l) => `<button data-a="${a}">${I(IC[ic], 24)}<span>${l}</span></button>`;
     return `<div class="lhead">${Lens(96)}<div><h2>Lens</h2><p class="hint">One ribbon per calendar. The fat ones still have something on today.</p></div></div><div class="row">${Cal.st.cals.length ? `<button class="tog" data-a="soloMode" aria-pressed="${!!(ui.sheet.solo || ui.solo)}">Solo</button>` : ''}${tg('tasks', 'lists', 'To do')}${tg('habits', 'repeat', 'Habits')}</div>
-      ${Cal.st.cals.length ? `<p class="hint">${ui.sheet.solo || ui.solo ? 'Tap a calendar to see only that one.' : 'Tap a calendar to show or hide it.'}</p><div class="cals">${Cal.st.cals.map((x, i) => { const m = leftToday(x.id); return `<button class="h${i % 8}" data-a="calTap" data-id="${esc(x.id)}" aria-pressed="${!hid().includes(x.id)}"><i></i><span>${esc(x.name)}</span><small>${m ? T.dur(m) : '–'}</small></button>`; }).join('')}</div>` : `<p class="hint">${esc(Cal.st.err || (Cal.available ? 'Loading your calendars…' : 'Your calendars show up here when you open this in Claude.'))}${Cal.st.err ? ' <button class="link" data-a="calRetry">Try again</button>' : ''}</p>`}
+      ${Cal.st.cals.length ? `<p class="hint">${ui.sheet.solo || ui.solo ? 'Tap a calendar to see only that one.' : 'Tap a calendar to show or hide it.'}</p><div class="cals">${Cal.plain().map(x => { const i = Cal.st.cals.indexOf(x); const m = leftToday(x.id); return `<button class="h${i % 8}" data-a="calTap" data-id="${esc(x.id)}" aria-pressed="${!hid().includes(x.id)}"><i></i><span>${esc(x.name)}</span><small>${m ? T.dur(m) : '–'}</small></button>`; }).join('')}</div>` : `<p class="hint">${esc(Cal.st.err || (Cal.available ? 'Loading your calendars…' : 'Your calendars show up here when you open this in Claude.'))}${Cal.st.err ? ' <button class="link" data-a="calRetry">Try again</button>' : ''}</p>`}
       <div class="acts">${act('planDay', 'inbox', 'Plan your day')}${act('planSuggest', 'clock', 'Suggest times')}${act('hear', 'speak', 'Hear summary')}${act('copyDay', 'copy', 'Copy day')}${act('search', 'search', 'Search')}${act('settings', 'cog', 'Settings')}</div>`;
   },
   task({ d, isNew }) {
@@ -379,7 +395,7 @@ const Sheet = {
       <h3>Daily sections</h3><ul class="secs">${c.sections.map((k, i) => `<li data-k="${k}"><label><input type="checkbox" data-c="section" data-v="${k}" ${c.hide.includes(k) ? '' : 'checked'}> ${SECTION[k]}</label>${i ? btn('secUp', 'prev', 'Move ' + SECTION[k] + ' up', `data-v="${k}"`) : ''}</li>`).join('')}</ul>
       <h3>Working hours</h3><div class="two">${field('From', `<input id="s-from" type="time" data-c="setv" data-v="from" value="${c.from}">`)}${field('To', `<input id="s-to" type="time" data-c="setv" data-v="to" value="${c.to}">`)}</div><h3>Week starts</h3>${opt('start', [[0, 'Monday'], [6, 'Sunday']])}
       <h3>Highlight names</h3><div class="two">${c.intents.map(i => `<label class="f"><span class="mark i${i.c}">${esc(i.name)}</span><input id="in-${i.id}" data-c="intent" data-v="${i.id}" value="${esc(i.name)}"></label>`).join('')}</div>
-      <h3>Calendars</h3>${Cal.st.cals.length ? `<ul class="secs">${Cal.st.cals.map((x, i) => `<li><label><input type="checkbox" data-c="cal" data-v="${esc(x.id)}" ${c.hideCals.includes(x.id) ? '' : 'checked'}> <i class="sw h${i % 8}"></i>${esc(x.name)}</label></li>`).join('')}</ul><button class="link" data-a="calRefresh">Refresh events</button>` : `<p class="hint">${esc(Cal.st.err || (Cal.available ? 'Loading…' : 'Google Calendar shows up here when you open this in Claude.'))}</p>`}
+      <h3>Calendars</h3>${Cal.st.cals.length ? `<ul class="secs">${Cal.plain().map(x => [x, Cal.st.cals.indexOf(x)]).map(([x, i]) => `<li><label><input type="checkbox" data-c="cal" data-v="${esc(x.id)}" ${c.hideCals.includes(x.id) ? '' : 'checked'}> <i class="sw h${i % 8}"></i>${esc(x.name)}</label></li>`).join('')}</ul>${field('Forecast comes from', `<select id="s-wx" data-c="setv" data-v="wxCal"><option value="" ${c.wxCal ? '' : 'selected'}>Find it for me${!c.wxCal && Cal.weather ? ` (${esc(Cal.weather.name)})` : ''}</option>${Cal.st.cals.map(x => `<option value="${esc(x.id)}" ${c.wxCal === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}<option value="off" ${c.wxCal === 'off' ? 'selected' : ''}>No forecast</option></select>`)}<button class="link" data-a="wxHelp">How to add a weather calendar</button> <button class="link" data-a="calRefresh">Refresh events</button>` : `<p class="hint">${esc(Cal.st.err || (Cal.available ? 'Loading…' : 'Google Calendar shows up here when you open this in Claude.'))}</p>`}
       <h3>Backup</h3><p class="hint">${plural(vals('tasks').length, 'task')}, ${plural(vals('notes').length, 'note')}, ${plural(vals('journal').length, 'journal entry').replace('entrys', 'entries')}. Copy it somewhere safe now and then.</p><div class="row"><button class="soft" data-a="backup">Copy backup</button></div>${field('Restore: paste a backup', `<textarea id="d-paste" data-d="paste" rows="2">${esc(d.paste)}</textarea>`)}<button class="soft" data-a="restore">Restore</button>`;
   },
 };

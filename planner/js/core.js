@@ -172,12 +172,28 @@
       s: allDay ? 0 : s.getHours() * 60 + s.getMinutes(), e: allDay ? 1440 : f.getHours() * 60 + f.getMinutes(),
       free: e.transparency === 'transparent' || e.availability === 'AVAILABILITY_FREE',
       declined: !!me && me.responseStatus === 'declined', cancelled: e.status === 'cancelled',
-      where: e.location || '', join: e.conferenceUrl || '', link: e.htmlLink || '',
+      where: e.location || '', note: e.description || '', join: e.conferenceUrl || '', link: e.htmlLink || '',
     };
   }
   // The part of an event that falls on day d.
   const slice = (ev, d) => ({ ...ev, s: ev.from < d ? 0 : ev.s, e: ev.to > d ? 1440 : (ev.e || 1440) });
 
-  const api = { D, T, H, parse, nextDate, suggest, columns, normEvent, slice, pad };
+  // Reads one weather event, e.g. '⛅ 9°/4°', 'Light rain, High 9°C Low 4°C' or '9|4☔'. Null when there is no temperature in the title.
+  const SKY = [['storm', /[⛈🌩⚡]/u, /thunder|storm/i], ['snow', /[❄☃⛄🌨]/u, /snow|sleet|hail|flurr/i], ['rain', /[🌧☔🌦]/u, /rain|shower|drizzle/i], ['fog', /🌫/u, /fog|mist|haz[ey]/i], ['part', /[⛅🌤🌥]/u, /part(ly|ial)|interval|scattered|few clouds|mostly (sunny|clear)|bright/i], ['cloud', /☁/u, /cloud|overcast|dull/i], ['wind', /[💨🌬]/u, /wind|gale|breez/i], ['sun', /[☀🌞]/u, /sun|clear|fair/i]];
+  function weather(title, note) {
+    const t = String(title || '').replace(/[−–—]/g, '-').replace(/℃/g, '°C').replace(/℉/g, '°F').replace(/º/g, '°'), n = String(note || '').replace(/[−–—]/g, '-').replace(/℃/g, '°C').replace(/º/g, '°');
+    const read = (s, unit) => {
+      const out = [], re = new RegExp('(^|[^\\d.,-])(-?\\d{1,3})(?:[.,]\\d+)?(?:\\s*(?:to|-|/|\\|)\\s*(-?\\d{1,3})(?:[.,]\\d+)?)?\\s*°\\s*(C|F)?', 'gi');
+      for (const m of s.matchAll(re)) if (!unit || (m[4] || 'C').toUpperCase() === unit) { out.push(+m[2]); if (m[3] != null) out.push(+m[3]); }
+      return out;
+    };
+    let ts = /°\s*C/i.test(t) ? read(t, 'C') : read(t); const bare = t.match(/^\s*(-?\d{1,2})\|(-?\d{1,2})/); if (!ts.length && bare) ts = [+bare[1], +bare[2]];
+    if (!ts.length) return null;
+    if (ts.length === 1) { const lab = w => { const m = n.match(new RegExp('\\b(?:' + w + ')\\b[^\\d\\n-]{0,16}(-?\\d{1,3})(?:[.,]\\d+)?\\s*°', 'i')); return m && +m[1]; }; const lo = lab('low|min|minimum'), hi = lab('high|max|maximum'); if (lo != null) ts.push(lo); if (hi != null) ts.push(hi); }
+    const sky = s => (SKY.find(k => k[1].test(s)) || SKY.find(k => k[2].test(s)) || [])[0];
+    return { hi: Math.max(...ts), lo: ts.length > 1 ? Math.min(...ts) : null, sky: sky(t) || sky(n) || '' };
+  }
+
+  const api = { weather, D, T, H, parse, nextDate, suggest, columns, normEvent, slice, pad };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(this);

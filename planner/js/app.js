@@ -33,7 +33,8 @@ function draw() {
   const c = cfg(), main = $('#main'), loading = Store.st.mode === 'loading' || (!Store.st.ready && Store.st.mode === 'sync');
   document.documentElement.dataset.paper = c.paper;
   const [a, b] = ui.tab === 'planner' && ui.pview !== 'year' ? [D.add(D.month(ui.pdate), -7), D.add(D.addMonths(D.month(ui.pdate), 1), 7)] : [D.week(ui.day, c.start), D.add(D.week(ui.day, c.start), 6)];
-  if (Store.st.ready) { Cal.need(a, b, c.hideCals); }
+  Cal.st.pick = c.wxCal || '';
+  if (Store.st.ready) { Cal.need(a, b, c.hideCals); Cal.need(D.of(), D.add(ui.day < D.of() ? D.of() : ui.day, 6), c.hideCals); }
   main.dataset.view = ui.tab === 'daily' && c.layout === 'desk' && ui.mode !== 'time' ? 'desk' : ui.tab;
   const key = main.dataset.view + ui.tab + ui.mode + ui.pview + ui.day + ui.pdate + ui.list, moved = draw.key !== key;
   patch(main, TABS[ui.tab]());
@@ -89,13 +90,15 @@ function suggestTimes(d) {
   if (n < todo.length) toast(n ? `${todo.length - n} didn't fit in your working hours` : 'No room left in your working hours today');
 }
 
-const dayText = d => [D.fmt(d, { weekday: 'long', day: 'numeric', month: 'long' }), ...Q.events(d).map(e => (e.allDay ? '' : T.str(e.s) + ' ') + e.title), ...Q.day(d).filter(t => !t.done).map(t => (t.time ? t.time + ' ' : 'To do: ') + t.title)].join('\n');
+const dayText = d => [D.fmt(d, { weekday: 'long', day: 'numeric', month: 'long' }), ...(Cal.forecast(d) ? [wxSay(Cal.forecast(d))] : []), ...Q.events(d).map(e => (e.allDay ? '' : T.str(e.s) + ' ') + e.title), ...Q.day(d).filter(t => !t.done).map(t => (t.time ? t.time + ' ' : 'To do: ') + t.title)].join('\n');
 
 // ---------- actions: data-a="name" on any button ----------
 const A = {
   tab: v => go(v.v), pgo: v => { ui.pdate = v.v; }, older: () => { ui.jn += 30; }, bookOpen: v => { ui.book = v.v; },
   quick: () => { ui.adding = true; $('#composer').hidden = false; $('#quick').focus(); }, quickShut: () => { ui.adding = false; },
   fold: v => { const s = cfg().shut || []; setCfg({ shut: s.includes(v.v) ? s.filter(x => x !== v.v) : [...s, v.v] }); }, flip: v => { const h = cfg().hide; setCfg({ hide: h.includes(v.v) ? h.filter(x => x !== v.v) : [...h, v.v] }); },
+  wxHelp: () => sheet('weather'),
+  wxLink: async () => { const t = ($('#d-town').value || '').trim(); if (!t) return toast('Type your town first'); const l = 'https://weather-in-calendar.com/cal/weather-cal.php?city=' + encodeURIComponent(t.replace(/\s*,\s*/g, ',')) + '&units=metric&temperature=low-high'; Object.assign(ui.sheet, { link: l }); ui.sheet.d.town = t; render(); try { await navigator.clipboard.writeText(l); toast('Link copied'); } catch { toast('Copy the link shown'); } }, wxCheck: async () => { await Cal.retry(); const w = Cal.weather; ui.sheet = null; toast(w ? 'Found ' + w.name : 'No weather calendar yet'); render(); },
   lens: () => sheet('lens'), soloMode: () => { ui.sheet.solo = !(ui.sheet.solo || ui.solo); ui.solo = ''; },
   calTap: v => { if (ui.sheet.solo || ui.solo) { ui.solo = ui.solo === v.id ? '' : v.id; ui.sheet.solo = true; } else { const h = cfg().hideCals; setCfg({ hideCals: h.includes(v.id) ? h.filter(x => x !== v.id) : [...h, v.id] }); } },
   hear: () => { if (!window.speechSynthesis) return toast("This device can't read aloud here"); if (speechSynthesis.speaking) return speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(dayText(ui.day).replace(/\n/g, '. ')); u.lang = 'en-GB'; speechSynthesis.speak(u); },
@@ -261,7 +264,7 @@ fromHash(); addEventListener('hashchange', () => { fromHash(); render(); });
 let lastDay = D.of(), lastRefresh = Date.now(); // turn the page at midnight
 const wake = () => {
   if (D.of() !== lastDay) { if (ui.day === lastDay) ui.day = D.of(); lastDay = D.of(); }
-  if (!document.hidden && Date.now() - lastRefresh > 3e5) { lastRefresh = Date.now(); const w = D.week(ui.day); Cal.refresh(w, D.add(w, 6), cfg().hideCals); }
+  if (!document.hidden && Date.now() - lastRefresh > 3e5) { lastRefresh = Date.now(); const w = D.week(ui.day); Cal.refresh(w, D.add(D.of(), 6) > D.add(w, 6) ? D.add(D.of(), 6) : D.add(w, 6), cfg().hideCals); }
   render();
 };
 setInterval(wake, 60000); document.addEventListener('visibilitychange', () => { saveNote(); wake(); });
