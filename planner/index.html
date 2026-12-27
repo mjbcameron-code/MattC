@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Foolscap planner</title>
+<meta name="claude:search" content="A paper-style daily planner. A person plans each day with tasks, calendar events, a drag-and-drop timeline, focus lines, habits and a journal, then looks across the week, month or year, keeps lists and writes notes. Looks like ruled paper or a newspaper front page with cut-paper hills. Also known as a day planner, to-do list, diary, habit tracker or digital paper planner.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,700&display=swap">
+<link rel="stylesheet" href="css/planner.css">
+</head>
+<body>
+<nav id="rail" aria-label="Main"></nav>
+<p id="status" role="status" hidden></p>
+<main id="main"></main>
+<form id="composer" data-s="quick"><div id="parsed" hidden></div><input id="quick" placeholder="Add a task: Call Sam tomorrow 3pm #work" aria-label="Add a task" autocomplete="off" enterkeyhint="done"><button class="solid">Add</button></form>
+<dialog id="sheet"><button class="icon close" data-a="close" aria-label="Close"></button><div id="sheetBody"></div></dialog>
+<div id="toast" role="status"></div>
+<script src="js/core.js"></script>
+<script src="js/store.js"></script>
+<script src="js/calendar.js"></script>
+<script src="js/views.js"></script>
+<script>
+const $rail = document.getElementById('rail');
+$rail.innerHTML = [['daily', 'Daily'], ['planner', 'Planner'], ['lists', 'Lists'], ['notes', 'Notes']].map(([k, n]) => `<button data-a="tab" data-v="${k}" data-tab="${k}">${I(IC[k])}<span>${n}</span></button>`).join('') + `<button data-a="search">${I(IC.search)}<span>Search</span></button><button data-a="settings">${I(IC.cog)}<span>Settings</span></button>`;
+document.querySelector('.close').innerHTML = I(IC.x);
+</script>
+<script src="js/app.js"></script>
+</body>
+</html>

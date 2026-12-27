@@ -1,0 +1,183 @@
+// Pure logic: dates, quick-add parsing, repeats, habits, scheduling. No DOM, no storage.
+(function (root) {
+  const pad = n => String(n).padStart(2, '0');
+  const D = {
+    of: (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
+    js: s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 12); },
+    add: (s, n) => { const d = D.js(s); d.setDate(d.getDate() + n); return D.of(d); },
+    diff: (a, b) => Math.round((D.js(a) - D.js(b)) / 864e5),
+    dow: s => (D.js(s).getDay() + 6) % 7, // Monday = 0
+    week: (s, start = 0) => D.add(s, -((D.dow(s) - start + 7) % 7)),
+    month: s => s.slice(0, 7) + '-01',
+    dim: s => { const [y, m] = s.split('-').map(Number); return new Date(y, m, 0).getDate(); },
+    addMonths: (s, n, day) => {
+      const [y, m, d] = s.split('-').map(Number), t = new Date(y, m - 1 + n, 1, 12), first = D.of(t);
+      return first.slice(0, 8) + pad(Math.min(day || d, D.dim(first)));
+    },
+    fmt: (s, o) => D.js(s).toLocaleDateString('en-GB', o),
+    weekNo: s => { const th = D.add(D.week(s), 3); return 1 + Math.floor(D.diff(th, th.slice(0, 4) + '-01-01') / 7); },
+    yearDay: s => D.diff(s, s.slice(0, 4) + '-01-01') + 1,
+  };
+  const T = {
+    min: t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; },
+    str: m => pad(Math.floor(m / 60)) + ':' + pad(m % 60),
+    dur: m => m < 60 ? m + 'm' : Math.floor(m / 60) + 'h' + (m % 60 ? pad(m % 60) : ''),
+  };
+  const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+  const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  const dayRe = '(mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)';
+  const monRe = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+
+  // "Call Sam tomorrow 3pm for 30m #work @Clients !!" -> a task. `base` is the day being viewed.
+  function parse(text, base, today = D.of()) {
+    let s = ' ' + text.trim() + ' ';
+    const t = { title: '', date: base || null, time: null, dur: null, tags: [], list: '', pri: 0, repeat: '', aside: false };
+    const take = (re, fn) => {
+      const m = s.match(re);
+      if (m && fn(m) !== false) { s = s.replace(m[0], ' '); return true; }
+      return false;
+    };
+    while (take(/\s#([\w-]*[a-z][\w-]*)(?=\s)/i, m => { t.tags.push(m[1].toLowerCase()); }));
+    take(/\s@([\w-]+)(?=\s)/, m => { t.list = m[1].replace(/_/g, ' '); });
+    take(/\s(!{1,3})(?=\s)/, m => { t.pri = m[1].length; });
+    take(/\s(someday|set aside)(?=\s)/i, () => { t.aside = true; t.date = null; });
+    let dated = false;
+    const on = d => { t.date = d; t.aside = false; dated = true; };
+    const nextDow = (w, after) => { const n = DAYS.indexOf(w.slice(0, 3).toLowerCase()); return D.add(after, (n - D.dow(after) + 7) % 7); };
+    take(/\severy (day|weekday|week|month|year)(?=\s)/i, m => {
+      t.repeat = { day: 'daily', weekday: 'weekdays', week: 'weekly', month: 'monthly', year: 'yearly' }[m[1].toLowerCase()];
+      if (!t.date) t.date = today;
+      if (t.repeat === 'weekdays') while (D.dow(t.date) > 4) t.date = D.add(t.date, 1);
+    }) || take(new RegExp('\\severy ' + dayRe + '(?=\\s)', 'i'), m => { t.repeat = 'weekly'; on(nextDow(m[1], today)); });
+    const md = (d, mo) => {
+      const m = MON.indexOf(mo.slice(0, 3).toLowerCase()) + 1; d = +d;
+      let y = +today.slice(0, 4), r = `${y}-${pad(m)}-01`;
+      if (d < 1 || d > D.dim(r)) return false;
+      r = r.slice(0, 8) + pad(d);
+      on(r < today ? (y + 1) + r.slice(4) : r);
+    };
+    take(/\s(?:on |by )?(today|tonight|tomorrow|tmrw|tmr)(?=\s)/i, m => on(/^tod|^ton/i.test(m[1]) ? today : D.add(today, 1)))
+      || take(/\sin (\d{1,3}) (day|week|month)s?(?=\s)/i, m => on(m[2].toLowerCase() === 'month' ? D.addMonths(today, +m[1]) : D.add(today, m[1] * (/week/i.test(m[2]) ? 7 : 1))))
+      || take(/\snext week(?=\s)/i, () => on(D.add(D.week(today), 7)))
+      || take(new RegExp('\\s(?:on |by )?(\\d{1,2})(?:st|nd|rd|th)? ' + monRe + '(?=\\s)', 'i'), m => md(m[1], m[2]))
+      || take(new RegExp('\\s(?:on |by )?' + monRe + ' (\\d{1,2})(?:st|nd|rd|th)?(?=\\s)', 'i'), m => md(m[2], m[1]))
+      || (!dated && take(new RegExp('\\snext ' + dayRe + '(?=\\s)', 'i'), m => on(nextDow(m[1], D.add(D.week(today), 7)))))
+      || (!dated && take(new RegExp('\\s(?:on |by )?' + dayRe + '(?=\\s)', 'i'), m => on(nextDow(m[1], D.add(today, 1)))));
+    const clock = (h, m, ap) => {
+      h = +h; m = +(m || 0); ap = (ap || '').toLowerCase();
+      if (m > 59 || h > 23 || (ap && (h > 12 || h < 1))) return null;
+      if (ap === 'pm' && h < 12) h += 12; if (ap === 'am' && h === 12) h = 0;
+      return h * 60 + m;
+    };
+    take(/\s(?:at |from )?(\d{1,2})(?:[:.](\d\d))?\s?(am|pm)?\s?(?:-|–|to)\s?(\d{1,2})(?:[:.](\d\d))?\s?(am|pm)?(?=\s)/i, m => {
+      if (!m[3] && !m[6] && !(m[2] && m[5])) return false;
+      let b = clock(m[4], m[5], m[6]), a = clock(m[1], m[2], m[3] || m[6]);
+      if (a == null || b == null) return false;
+      if (a >= b && !m[3] && m[6]) a = clock(m[1], m[2], 'am');
+      if (a >= b) return false;
+      t.time = T.str(a); t.dur = b - a;
+    }) || take(/\s(?:at )?(\d{1,2})(?:[:.](\d\d))?\s?(am|pm)(?=\s)/i, m => { const c = clock(m[1], m[2], m[3]); if (c == null) return false; t.time = T.str(c); })
+      || take(/\s(?:at )?(\d{1,2}):(\d\d)(?=\s)/, m => { const c = clock(m[1], m[2]); if (c == null) return false; t.time = T.str(c); })
+      || take(/\sat (\d{1,2})(?=\s)/i, m => { let h = +m[1]; if (h > 23) return false; if (h > 0 && h < 7) h += 12; t.time = T.str(h * 60); });
+    take(/\s(?:for )?(\d{1,2})\s?h(?:ours?|rs?)?\s?(\d{1,2})?\s?(?:m(?:in(?:ute)?s?)?)?(?=\s)/i, m => { t.dur = m[1] * 60 + +(m[2] || 0); })
+      || take(/\s(?:for )?(\d{1,3})\s?m(?:in(?:ute)?s?)?(?=\s)/i, m => { t.dur = +m[1]; });
+    if (!t.dur) t.dur = null;
+    if (t.time && !t.date) t.date = today;
+    t.title = s.replace(/\s+/g, ' ').trim();
+    return t;
+  }
+
+  // Next date for a repeating task: after its own date, and never in the past.
+  function nextDate(date, rule, today = D.of(), anchor) {
+    let n = date, i = 0;
+    const day = anchor || +date.slice(8);
+    do {
+      i++;
+      if (rule === 'daily') n = D.add(date, i);
+      else if (rule === 'weekdays') { do n = D.add(n, 1); while (D.dow(n) > 4); }
+      else if (rule === 'weekly') n = D.add(date, 7 * i);
+      else if (rule === 'fortnightly') n = D.add(date, 14 * i);
+      else if (rule === 'monthly') n = D.addMonths(date, i, day);
+      else if (rule === 'yearly') n = D.addMonths(date, 12 * i, day);
+      else return null;
+    } while (n < today && i < 5000);
+    return n;
+  }
+
+  // Habits. log = {date: number | 's'} where 's' is a skipped day.
+  const H = {
+    due: (h, d) => h.period === 'week' || !h.days || !h.days.length || h.days.includes(D.dow(d)),
+    val: (h, d) => { const v = (h.log || {})[d]; return typeof v === 'number' ? v : null; },
+    total(h, d) {
+      if (h.period !== 'week') return H.val(h, d) || 0;
+      const w = D.week(d); let sum = 0, n = 0;
+      for (let i = 0; i < 7; i++) { const v = H.val(h, D.add(w, i)); if (v != null) { sum += v; n++; } }
+      return h.kind === 'rating' ? (n ? sum / n : 0) : sum;
+    },
+    target: h => +h.target || 1,
+    over: (h, d) => !!h.limit && H.total(h, d) > H.target(h),
+    met: (h, d) => h.limit ? !H.over(h, d) : H.total(h, d) >= H.target(h),
+    logged(h, d) {
+      if (h.period !== 'week') return H.val(h, d) != null;
+      const w = D.week(d); for (let i = 0; i < 7; i++) if (H.val(h, D.add(w, i)) != null) return true;
+      return false;
+    },
+    // Skipped and not-due days never break a streak. Today only counts once it is met.
+    streak(h, today = D.of()) {
+      const first = Object.keys(h.log || {}).sort()[0]; if (!first) return 0;
+      const step = h.period === 'week' ? 7 : 1; let d = step === 7 ? D.week(today) : today, n = 0;
+      const now = d, stop = step === 7 ? D.week(first) : first;
+      for (; d >= stop; d = D.add(d, -step)) {
+        if (step === 1 && (!H.due(h, d) || (h.log || {})[d] === 's')) continue;
+        if (H.logged(h, d) && H.met(h, d)) n++;
+        else if (d !== now) break;
+      }
+      return n;
+    },
+  };
+
+  // Fit untimed tasks into the gaps. busy = [[startMin, endMin]]. Returns {id: startMin}.
+  function suggest(tasks, busy, from, to) {
+    const taken = busy.map(b => [b[0], b[1]]), out = {};
+    const order = [...tasks].sort((a, b) => (b.pri || 0) - (a.pri || 0) || (a.order || 0) - (b.order || 0));
+    for (const t of order) {
+      const len = t.dur || 30;
+      for (let s = Math.ceil(from / 15) * 15; s + len <= to; s += 15)
+        if (!taken.some(b => s < b[1] && s + len > b[0])) { out[t.id] = s; taken.push([s, s + len]); break; }
+    }
+    return out;
+  }
+
+  // Side-by-side columns for overlapping timeline blocks: adds col and cols.
+  function columns(blocks) {
+    const bs = [...blocks].sort((a, b) => a.s - b.s || b.e - a.e); let group = [], end = -1;
+    const close = () => { const n = Math.max(0, ...group.map(b => b.col + 1)); group.forEach(b => b.cols = n); group = []; };
+    for (const b of bs) {
+      if (b.s >= end) { close(); end = -1; }
+      let c = 0; while (group.some(x => x.col === c && x.e > b.s)) c++;
+      b.col = c; group.push(b); end = Math.max(end, b.e);
+    }
+    close(); return bs;
+  }
+
+  // Google Calendar event -> the shape the views use.
+  function normEvent(e, cal) {
+    const allDay = !!(e.start && e.start.date);
+    const s = allDay ? D.js(e.start.date) : new Date(e.start.dateTime), f = allDay ? D.js(e.end.date) : new Date(e.end.dateTime);
+    if (isNaN(s) || isNaN(f)) return null;
+    const last = allDay ? D.add(e.end.date, -1) : D.of(new Date(Math.max(+s, f - 1)));
+    const me = (e.attendees || []).find(a => a.self);
+    return {
+      id: cal + '|' + e.id, cal, title: e.summary || 'Busy', allDay, from: D.of(s), to: last,
+      s: allDay ? 0 : s.getHours() * 60 + s.getMinutes(), e: allDay ? 1440 : f.getHours() * 60 + f.getMinutes(),
+      free: e.transparency === 'transparent' || e.availability === 'AVAILABILITY_FREE',
+      declined: !!me && me.responseStatus === 'declined', cancelled: e.status === 'cancelled',
+      where: e.location || '', join: e.conferenceUrl || '', link: e.htmlLink || '',
+    };
+  }
+  // The part of an event that falls on day d.
+  const slice = (ev, d) => ({ ...ev, s: ev.from < d ? 0 : ev.s, e: ev.to > d ? 1440 : (ev.e || 1440) });
+
+  const api = { D, T, H, parse, nextDate, suggest, columns, normEvent, slice, pad };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
+})(this);
