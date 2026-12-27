@@ -1,6 +1,6 @@
 """Turns saved listings of the board's database into the documents the planner reads. It only reads the board: nothing here writes to it.
 python3 -I build.py IN OUT TRIGGER URL -> OUT/cards.json, OUT/info.json, OUT/news.json
-IN holds one JSON object per line ({id, version, data}) in cards, boards, meta, changes, inbox (.jsonl), and optionally projects.json."""
+IN holds one JSON object per line ({id, version, data}) in cards, boards, meta, changes, inbox (.jsonl), and the planner's current news document as news.json, whose projects are carried over."""
 import sys, json, os
 from datetime import datetime, timezone, timedelta
 src, out, trigger, url = sys.argv[1:5]
@@ -28,9 +28,10 @@ bs = [{'id': b, 'name': r['data'].get('name', '')} for b, r in sorted(boards.ite
 meta = {k: r['data'] for k, r in load('meta').items()}; brief, sweep = meta.get('brief', {}), meta.get('sweep', {})
 since = (now - timedelta(days=10)).strftime('%Y-%m-%d')
 ch = sorted((r['data'] for r in load('changes').values() if not r['data'].get('undone') and r['data'].get('at', '') >= since), key=lambda x: x['at'], reverse=True)[:30]
-pj = os.path.join(src, 'projects.json'); projects = json.load(open(pj, encoding='utf8')) if os.path.exists(pj) else []
+pj = os.path.join(src, 'news.json'); old = json.load(open(pj, encoding='utf8')) if os.path.exists(pj) else {}
+projects = old.get('projects', [])
 save('cards', {'at': iso, 'items': items, 'done': done, 'boards': bs})
-save('news', {'at': iso, 'items': [{'at': x['at'], 'card': x.get('cardId', ''), 'title': x.get('title', ''), 'text': x.get('summary', ''), 'source': x.get('source', '')} for x in ch], 'projects': projects})
+save('news', {'at': iso, 'items': [{'at': x['at'], 'card': x.get('cardId', ''), 'title': x.get('title', ''), 'text': x.get('summary', ''), 'source': x.get('source', '')} for x in ch], 'projects': projects, 'checked': old.get('checked', '')})
 save('info', {'at': iso, 'boardAt': sweep.get('lastRun', ''), 'chatNote': sweep.get('chatNote', ''), 'trigger': trigger, 'url': url, 'brief': {k: brief.get(k, '') for k in ('date', 'headline', 'text')},
               'inbox': sum(1 for r in load('inbox').values() if not r['data'].get('dismissed'))})
 print(len(items), 'open cards,', len(done), 'recently done,', len(ch), 'changes,', len(projects), 'projects')
