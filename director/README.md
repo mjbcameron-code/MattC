@@ -29,6 +29,19 @@ Open `index.html` in a browser. There is nothing to install and no server. The g
 - **Facilities** (Club, Facilities): scouting, data, medical, training ground, matchday and fans, academy, and the stand.
 - **Contacts** (Market, Contacts): eight invented agencies share every player, and the other directors remember how you treat them. Three phone calls a week.
 
+## Transfers take time
+
+- **Buying**: enquiry, fee, personal terms, medical, signature. Each reply takes days, except on deadline day. An enquiry is slower than a straight bid and can wake up a rival, but you learn the price and what the club cares about: cash now, the total, or a share of the next sale.
+- **Terms** cover wage, length, role, bonus, release clause, the agent's fee, a rise for promotion and a cut for relegation. The last two really happen.
+- **What can go wrong**: the club wants a replacement in first, a rival gets there before you (with a warning), the scan shows something, or somebody turns up at the medical with a better offer.
+- **Selling**: ask for a price, a share of future profit, or all of it now. An agreed fee is not a sale until he has signed, and buyers sometimes try to knock the price down late. You can offer a player round the clubs once a window.
+
+## Meetings (`src/meet.js`)
+
+- **The board**, on the 5th of every month from August to May: your targets, a question about something that has happened, a commitment if you want to make one, and one request. Three invented executives lean for or against you.
+- **The fan forum**, in September, December, March and June: three questions about real events at your club. Promises made there are tracked, and brought up next time.
+- **Players and agents** come to you when something has happened: left out, in form, not settled, a new signing in their place, a bid you turned down, a long injury, a wage gap.
+
 ## Your director
 
 A new player makes a director first: name, age, birthplace, childhood club, a face drawn from parts, a background, a character, a way of building a squad and a taste in tactics. It is kept for the next career.
@@ -52,6 +65,10 @@ A new player makes a director first: name, age, birthplace, childhood club, a fa
 - When a division outgrows that level, rival clubs there shop lower down, their academies bring in slightly less, and players who are too good for it leave when their contracts end.
 - When the top end of the game gets thin, young regulars have breakout seasons. Yours can too, if they started 15 or more games.
 - Very high ceilings are rarer among new scholars, so later years do not fill up with superstars.
+
+## Checked against real football
+
+Goals, draws, home wins, points, top scorers and injuries are tuned to published figures for the English divisions, and average out close to them over several seasons. Single seasons vary, as they should. Squads rotate for lesser cup ties.
 
 ## The academy
 
@@ -79,6 +96,7 @@ To rebuild: put the dataset's CSV files in one folder and run `python3 -I tools/
 ```
 node test/rules.mjs              # money, transfers, league membership, repeatable seeds
 node test/opinion.mjs            # every decision, conversation and deal moves owner, coach, fans and media
+node test/meet.mjs               # deals over time, board meetings, fan forums, players and agents
 node test/rivals.mjs Bolton 3    # job moves, races and head to heads over whole seasons
 node test/ui.mjs [folder]        # clicks through every screen on desktop and phone sizes (needs Playwright)
 node test/soak.mjs 4 Bolton      # plays whole seasons in the page, checks save and reload

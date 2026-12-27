@@ -99,3 +99,5 @@ h3.pad{padding:4px 16px 8px}
 #toast{width:max-content}#toast .opl{gap:2px 14px;margin:4px 0 0;font-weight:400}#toast .opl b,#toast .opl b.good,#toast .opl b.bad{color:inherit;font-weight:700}
 .strip [data-a]{cursor:pointer}.strip i.up,.strip i.dn{float:right;font-style:normal;font-size:10px;margin:4px 5px 0 0;color:var(--good)}.strip i.dn{color:var(--bad)}
 @media(max-width:820px){.opt4 td,.opt4 th{padding-left:5px;padding-right:5px;font-size:13px}}
+.trk{list-style:none;display:flex;gap:4px;margin:0 0 14px;padding:0}.trk li{flex:1;border-top:5px solid var(--line);padding:5px 2px 0;font-size:14px;color:var(--dim);line-height:1.15}.trk li.done{border-color:var(--good);color:var(--ink)}.trk li.on{border-color:var(--hi);color:var(--hi);font-weight:700}
+.tk{display:flex;gap:10px;align-items:center;min-height:44px}.tk input{width:22px;height:22px;flex:none;margin:0;accent-color:var(--hi)}
