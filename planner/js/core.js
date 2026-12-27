@@ -172,6 +172,7 @@
       s: allDay ? 0 : s.getHours() * 60 + s.getMinutes(), e: allDay ? 1440 : f.getHours() * 60 + f.getMinutes(),
       free: e.transparency === 'transparent' || e.availability === 'AVAILABILITY_FREE',
       declined: !!me && me.responseStatus === 'declined', cancelled: e.status === 'cancelled',
+      with: (e.attendees || []).filter(a => !a.self && !a.resource).map(a => a.displayName || String(a.email || '').split('@')[0].replace(/[._]/g, ' ')),
       where: e.location || '', note: e.description || '', join: e.conferenceUrl || '', link: e.htmlLink || '',
     };
   }
@@ -194,6 +195,21 @@
     return { hi: Math.max(...ts), lo: ts.length > 1 ? Math.min(...ts) : null, sky: sky(t) || sky(n) || '' };
   }
 
-  const api = { weather, D, T, H, parse, nextDate, suggest, columns, normEvent, slice, pad };
+  // Reads a health event, e.g. 'Health steps 8,432 sleep 7.5'. Null when it isn't one.
+  function health(title) {
+    if (!/^\s*health\b/i.test(title || '')) return null; const o = {};
+    for (const m of String(title).matchAll(/(steps|sleep|heart|active)\D{0,3}(\d[\d,]*(?:\.\d+)?)/gi)) o[m[1].toLowerCase()] = +m[2].replace(/,/g, '');
+    return Object.keys(o).length ? o : null;
+  }
+  // How hard something pulls, and the two best reasons why. Old dates fade: weeks late usually means the date is wrong, not that it's urgent.
+  function score(x, today) {
+    const why = []; const add = (n, w) => why.push([n, w]), l = x.due ? D.diff(x.due, today) : null, days = n => `${n} day${n === 1 ? '' : 's'}`;
+    if (l != null) { if (l < -21) add(8, `${Math.floor(-l / 7)} weeks past its date`); else if (l < -7) add(26, `${days(-l)} late`); else if (l < 0) add(38, `${days(-l)} late`); else if (l === 0) add(48, 'Due today'); else if (l === 1) add(36, 'Due tomorrow'); else if (l <= 7) add(22, `Due in ${days(l)}`); }
+    if (x.sees) { const n = D.diff(x.sees, today); add(40, `You see ${x.to} ${n === 0 ? 'today' : n === 1 ? 'tomorrow' : 'on ' + D.fmt(x.sees, { weekday: 'long' })}`); } else if (x.to) add(16, `Promised to ${x.to}`);
+    if (x.aimed) add(34, 'Moves your objective'); if (x.main) add(12, 'Your main priority'); if (x.star) add(14, 'Starred'); if (x.pri) add(x.pri * 9, `${['', 'Low', 'Medium', 'High'][x.pri]} priority`); if (x.doing) add(6, 'Already under way');
+    why.sort((a, b) => b[0] - a[0]);
+    return { n: why.reduce((n, w) => n + w[0], 0), why: why.slice(0, 2).map(w => w[1]) };
+  }
+  const api = { health, score, weather, D, T, H, parse, nextDate, suggest, columns, normEvent, slice, pad };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(this);

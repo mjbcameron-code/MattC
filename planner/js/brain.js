@@ -12,7 +12,8 @@ const Brain = {
   rank: (a, b) => (a.due || '9').localeCompare(b.due || '9') || !!b.to - !!a.to || !!b.star - !!a.star || a.title.localeCompare(b.title),
   day(d) { const t = D.of(); return Brain.all().filter(c => !c.wait && (d === t ? (c.due && c.due <= t) || c.star : c.due === d)).sort((a, b) => Brain.ticked(a) - Brain.ticked(b) || !!b.to - !!a.to || (b.due || '').localeCompare(a.due || '')); },
   // Promises to anyone named in a meeting's title.
-  owed(title) { const w = title.toLowerCase().split(/[^\p{L}]+/u); return Brain.open().filter(c => c.to && c.to.toLowerCase().split(/[^\p{L}]+/u).some(n => n.length > 2 && w.includes(n))); },
+  names(to, text) { const w = text.toLowerCase().split(/[^\p{L}]+/u); return to.toLowerCase().split(/[^\p{L}]+/u).some(n => n.length > 2 && n !== 'and' && n !== 'the' && w.includes(n)); },
+  owed(text) { return Brain.open().filter(c => c.to && Brain.names(c.to, text)); },
   // Cards finished on the board finish their planner task too.
   settle() { const gone = S.brain.cards?.done || []; if (gone.length) vals('tasks').forEach(t => { if (t.card && !t.done && gone.includes(t.card)) Store.put('tasks', t.id, { ...t, done: true, doneAt: new Date().toISOString() }); }); gone.forEach(id => S.ticks[id] && Store.put('ticks', id, null)); },
   late() { const at = Brain.info().at, day = new Date().getDay(); return !at || Date.now() - new Date(at) > (day === 0 ? 48 : day === 1 ? 72 : day === 6 ? 24 : 20) * 36e5; },
@@ -36,6 +37,7 @@ const Otter = (() => {
     st, tidy, unwrap,
     async init(fn) { listen = fn; mcp = await window.claude?.use?.('mcp'); st.on = !!mcp; listen(); },
     day(d) { if (!mcp || d > D.of()) return null; find(d, { created_after: slash(D.add(d, -1)), created_before: slash(d), page_size: 25 }); const g = got[d]; return { busy: g?.busy && !g.rows, err: g?.err, rows: (g?.rows || []).filter(m => m.date === d).sort((a, b) => a.time.localeCompare(b.time)) }; },
+    recent() { if (!mcp) return null; const k = '~'; find(k, { created_after: slash(D.add(D.of(), -14)), page_size: 10 }); return { err: got[k]?.err, rows: got[k]?.rows }; },
     about(title) { if (!mcp) return null; const k = '?' + title; find(k, { query: title, page_size: 3 }); return { busy: got[k]?.busy && !got[k].rows, err: got[k]?.err, rows: got[k]?.rows || [] }; },
     get(id) { for (const k in got) { const m = got[k].rows?.find(x => x.id === id); if (m) return m; } },
     again() { for (const k in got) got[k].at = 0; listen(); },
@@ -81,7 +83,7 @@ Object.assign(Sheet, {
   card({ id }) {
     const c = Brain.get(id), u = Brain.info().url; if (!c) return `<h2>Not on the open list</h2><p>This card is finished, or it was archived on the board.</p>${/^https:\/\//.test(u) ? `<footer><a class="soft" href="${esc(u)}" target="_blank" rel="noopener">Open Matt's Brain</a></footer>` : ''}`;
     const l = Brain.linked(id), on = Brain.ticked(c);
-    return `<h2>${esc(c.title)}</h2><p class="hint">${[Brain.board(c), c.col, c.due && 'Due ' + low(c.due), c.to && 'Promised to ' + c.to].filter(Boolean).map(esc).join(' · ')}</p>${c.notes ? md(c.notes) : ''}${(c.log || []).length ? `<h3>Latest</h3><ul class="news">${c.log.map(x => `<li><span>${esc(x.text)}</span><small>${esc(x.source)}</small></li>`).join('')}</ul>` : ''}<footer>${on || l ? '' : `<button class="solid" data-a="cardPlan" data-id="${esc(id)}">Add to ${low(ui.day)}</button>`}<button class="soft" data-a="cardTick" data-id="${esc(id)}">${on ? 'Not done after all' : 'Tick off here'}</button>${/^https:\/\//.test(u) ? `<a class="soft" href="${esc(u)}" target="_blank" rel="noopener">Open Matt's Brain</a>` : ''}</footer>`;
+    return `<h2>${esc(c.title)}</h2><p class="hint">${[Brain.board(c), c.col, c.due && 'Due ' + low(c.due), c.to && 'Promised to ' + c.to].filter(Boolean).map(esc).join(' · ')}</p>${c.notes ? md(c.notes) : ''}${(c.log || []).length ? `<h3>Latest</h3><ul class="news">${c.log.map(x => `<li><span>${esc(x.text)}</span><small>${esc(x.source)}</small></li>`).join('')}</ul>` : ''}<footer>${on || l ? '' : `<button class="solid" data-a="cardPlan" data-id="${esc(id)}">Add to ${low(ui.day)}</button>`}<button class="soft" data-a="cardTick" data-id="${esc(id)}">${on ? 'Not done after all' : 'Tick off here'}</button>${on ? '' : `<button class="tog" data-a="aimItem" data-id="${esc(id)}" aria-pressed="${Aim.on(id)}">Moves the objective</button>`}${/^https:\/\//.test(u) ? `<a class="soft" href="${esc(u)}" target="_blank" rel="noopener">Open Matt's Brain</a>` : ''}</footer>`;
   },
   meeting({ id }) {
     const m = Otter.get(id); if (!m) return '<h2>Meeting</h2><p>These notes are no longer loaded.</p>';
@@ -90,6 +92,6 @@ Object.assign(Sheet, {
 });
 // Shown under an event: what you owe the people in it, and earlier meetings like it.
 function eventContext(e) {
-  if (e.allDay) return ''; const owe = Brain.owed(e.title), r = Otter.about(e.title), rows = (r?.rows || []).filter(m => m.date < e.from || (m.date === e.from && T.min(m.time) < e.s));
+  if (e.allDay) return ''; const owe = Brain.owed(e.title + ' ' + ((e.with || []).length <= 5 ? e.with.join(' ') : '')), r = Otter.about(e.title), rows = (r?.rows || []).filter(m => m.date < e.from || (m.date === e.from && T.min(m.time) < e.s));
   return `${owe.length ? `<h3>You owe them</h3>${cardList(owe)}` : ''}${r?.busy ? '<p class="hint">Looking for earlier notes…</p>' : rows.length ? `<h3>Earlier notes that look related</h3><ul class="mtg">${rows.map(m => `<li data-k="${esc(m.id)}"><button data-a="meeting" data-id="${esc(m.id)}"><time>${D.fmt(m.date, { day: 'numeric', month: 'short' })}</time><span><b>${esc(m.title)}</b><small>${lead(m.text)}</small></span></button></li>`).join('')}</ul>` : ''}`;
 }

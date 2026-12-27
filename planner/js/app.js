@@ -1,9 +1,9 @@
 // Screen state, actions and events. To add a feature: a view in views.js, an action in A, done.
 const isoNow = () => new Date().toISOString();
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-const ui = { tab: 'daily', day: D.of(), mode: 'plan', pview: 'week', pdate: D.of(), hspan: 'week', filter: '', list: 'overdue', note: '', nq: '', book: '', brush: '', cap: '', sheet: null, drafts: {}, quick: '', adding: false, solo: '', jn: 20, more: {}, syncAt: '' };
+const ui = { tab: 'home', map: [], day: D.of(), mode: 'plan', pview: 'week', pdate: D.of(), hspan: 'week', filter: '', list: 'overdue', note: '', nq: '', book: '', brush: '', cap: '', sheet: null, drafts: {}, quick: '', adding: false, solo: '', jn: 20, more: {}, syncAt: '' };
 const $ = s => document.querySelector(s);
-const TABS = { daily: Daily, planner: Planner, journal: Journal, lists: Lists, notes: Notes };
+const TABS = { home: HomeView, daily: Daily, planner: Planner, journal: Journal, lists: Lists, notes: Notes };
 
 // ---------- rendering: patch the page in place, never touch the field being typed in ----------
 function morph(a, b) {
@@ -36,20 +36,20 @@ function draw() {
   Cal.st.pick = c.wxCal || '';
   if (Store.st.ready) { Brain.settle(); Cal.need(a, b, c.hideCals); Cal.need(D.of(), D.add(ui.day < D.of() ? D.of() : ui.day, 6), c.hideCals); }
   main.dataset.view = ui.tab === 'daily' && c.layout === 'desk' && ui.mode !== 'time' ? 'desk' : ui.tab;
-  const key = main.dataset.view + ui.tab + ui.mode + ui.pview + ui.day + ui.pdate + ui.list, moved = draw.key !== key;
+  const key = main.dataset.view + ui.tab + ui.mode + ui.pview + ui.day + ui.pdate + ui.list + ui.map, moved = draw.key !== key;
   patch(main, TABS[ui.tab]());
   if (moved) { main.scrollTop = 0; draw.key = key; const r = $('#dr'); if (r) r.scrollTop = 0; const g = $('#grid'); if (g) g.scrollTop = Math.max(0, (ui.day === D.of() ? nowMin() - 45 : T.min(c.from) - 30) * PX); }
   document.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-current', x.dataset.tab === ui.tab ? 'page' : 'false'));
   const s = $('#status'); s.textContent = Store.st.note || (loading ? 'Opening your planner…' : ''); s.hidden = !s.textContent;
   $('#composer').hidden = !ui.adding;
-  patch($('#backdrop'), c.scene !== 'blank' && (main.dataset.view === 'desk' || ui.tab === 'lists') ? backdrop() : ''); patch($('#lens'), Lens(46));
+  patch($('#backdrop'), c.scene !== 'blank' && (main.dataset.view === 'desk' || ui.tab === 'lists' || ui.tab === 'home') ? backdrop() : ''); patch($('#lens'), Lens(46));
   const dlg = $('#sheet');
   if (ui.sheet) {
     patch($('#sheetBody'), Sheet[ui.sheet.type](ui.sheet));
     if (!dlg.open) { dlg.showModal(); dlg.scrollTop = 0; (dlg.querySelector('.big') || dlg.querySelector('#sheetBody button'))?.focus({ preventScroll: true }); }
   } else if (dlg.open) dlg.close();
   preview();
-  try { localStorage.setItem('foolscap-ui', JSON.stringify({ tab: ui.tab, mode: ui.mode, pview: ui.pview, hspan: ui.hspan })); } catch { }
+  try { localStorage.setItem('foolscap-ui', JSON.stringify({ mode: ui.mode, pview: ui.pview, hspan: ui.hspan })); } catch { }
 }
 const sheet = (type, o = {}) => { ui.sheet = { type, d: {}, ...o }; $('#sheetBody').replaceChildren(); render(); };
 
@@ -62,6 +62,7 @@ function step(msg, fn) { batch = []; try { fn(); } finally { const b = batch; ba
 function undoLast() { const b = undo.pop(); if (!b) return toast('Nothing to undo'); b.reverse().forEach(([c, id, doc]) => Store.put(c, id, doc)); toast('Undone'); }
 function toast(msg, canUndo) { const t = $('#toast'); t.innerHTML = `<span>${esc(msg)}</span>${canUndo ? '<button data-a="undo">Undo</button>' : ''}`; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 5000); }
 
+const setAim = (id, o) => { const a = Aim.all(); put('meta', 'aims', { ...a, areas: { ...a.areas, [id]: { ...a.areas?.[id], ...o } } }); };
 const setCfg = o => put('meta', 'settings', { ...S.meta.settings, ...o });
 const setDay = (d, o) => put('days', d, { ...S.days[d], ...o });
 const addTask = p => put('tasks', p.id ||= uid(), { order: Date.now(), at: isoNow(), done: false, tags: [], ...p });
@@ -94,7 +95,11 @@ const dayText = d => [D.fmt(d, { weekday: 'long', day: 'numeric', month: 'long' 
 
 // ---------- actions: data-a="name" on any button ----------
 const A = {
-  tab: v => go(v.v), pgo: v => { ui.pdate = v.v; }, older: () => { ui.jn += 30; }, bookOpen: v => { ui.book = v.v; },
+  tab: v => go(v.v, v.v === 'home' ? { map: [] } : {}), mapIn: v => { ui.map = [v.v]; }, mapGo: v => { ui.map = [ui.map[0], v.v]; }, mapTo: v => { ui.map = ui.map.slice(0, +v.v); }, mapList: v => go('lists', { list: Brain.on ? '~' + v.v : '@' + v.v }),
+  homeSheet: v => sheet(v.v, { d: { ...(v.v === 'health' && S.days[D.of()]?.health) } }), mailRetry: () => Mail.again(),
+  notToday: v => step('Left for today', () => setDay(D.of(), { skip: [...(S.days[D.of()]?.skip || []), v.id] })), taskToday: v => move(v.id, D.of(), 'Added to today'),
+  aimMain: v => { const a = Aim.all(); put('meta', 'aims', { ...a, main: a.main === v.v ? '' : v.v }); }, aimItem: v => { const a = Aim.all(); put('meta', 'aims', { ...a, items: { ...a.items, [v.id]: !a.items?.[v.id] } }); },
+  mailTask: v => { const m = Mail.get(v.id); if (m) step('Added to today', () => addTask({ title: `Reply to ${m.from}: ${m.subject}`, date: D.of(), from: m.id })); }, pgo: v => { ui.pdate = v.v; }, older: () => { ui.jn += 30; }, bookOpen: v => { ui.book = v.v; },
   quick: () => { ui.adding = true; $('#composer').hidden = false; $('#quick').focus(); }, quickShut: () => { ui.adding = false; },
   fold: v => { const s = cfg().shut || []; setCfg({ shut: s.includes(v.v) ? s.filter(x => x !== v.v) : [...s, v.v] }); }, flip: v => { const h = cfg().hide; setCfg({ hide: h.includes(v.v) ? h.filter(x => x !== v.v) : [...h, v.v] }); },
   more: v => { ui.more[v.v] = !ui.more[v.v]; }, card: v => sheet('card', { id: v.id }), meeting: v => sheet('meeting', { id: v.id }), otterRetry: () => Otter.again(), boardList: () => go('lists', { list: '~' }),
@@ -162,6 +167,7 @@ const F = { // forms: data-s="name"
     const d = ui.sheet.d; if (!d.name.trim()) return; const id = d.id || uid(), log = S.habits[id]?.log || {}; let ok;
     step('', () => { ok = put('habits', id, { order: Date.now(), ...d, id, log, name: d.name.trim(), target: d.kind === 'check' && d.period === 'day' ? 1 : +d.target || 1, step: +d.step || 1, limit: d.kind !== 'check' && !!d.limit, c: +d.c || 1 }); }); if (ok) ui.sheet = null;
   },
+  health: () => { const { d } = ui.sheet, h = {}; for (const k of ['steps', 'sleep']) if (d[k] !== '' && d[k] != null) h[k] = Math.max(0, +d[k]); if (setDay(D.of(), { health: h })) ui.sheet = null; },
   hlog: () => { const { id, day, d } = ui.sheet; habitSet(id, day, d.v === '' ? null : Math.max(0, +d.v)); ui.sheet = null; },
   journal: f => { const t = f.elements.text, text = t.value.trim(), id = uid(); if (text && put('journal', id, { id, date: t.dataset.day, at: isoNow(), text })) t.value = ''; },
 };
@@ -170,7 +176,8 @@ const C = { // committed field changes: data-c="name"
   focus: (v, e) => setDay(v.day, { [v.v]: e.value.trim() }), journal: (v, e) => { const t = e.value.trim(); step(t ? '' : 'Entry deleted', () => t ? upd('journal', v.id, { text: t }) : put('journal', v.id, null)); },
   filter: (v, e) => { ui.filter = e.value; }, book: (v, e) => { ui.book = e.value; }, planDate: (v, e) => { if (/^\d{4}-/.test(e.value) && e.value > '2000') A.planDo({ id: v.id, v: e.value }); },
   section: (v, e) => setCfg({ hide: e.checked ? cfg().hide.filter(x => x !== v.v) : [...cfg().hide, v.v] }), cal: (v, e) => setCfg({ hideCals: e.checked ? cfg().hideCals.filter(x => x !== v.v) : [...cfg().hideCals, v.v] }),
-  setv: (v, e) => e.value && setCfg({ [v.v]: e.value }), intent: (v, e) => e.value.trim() && setCfg({ intents: cfg().intents.map(i => i.id === v.v ? { ...i, name: e.value.trim() } : i) }),
+  setv: (v, e) => { if (e.value || v.v === 'vips') setCfg({ [v.v]: e.value }); if (v.v === 'vips') Mail.again(); },
+  aim: (v, e) => setAim(v.v, { text: e.value.trim() }), aimBy: (v, e) => setAim(v.v, { by: e.value }), calArea: (v, e) => setCfg({ calArea: { ...cfg().calArea, [v.id]: e.checked ? v.v : '' } }), intent: (v, e) => e.value.trim() && setCfg({ intents: cfg().intents.map(i => i.id === v.v ? { ...i, name: e.value.trim() } : i) }),
 };
 let noteT; const noteDraft = {};
 function saveNote() {
@@ -277,4 +284,4 @@ const hot = window.claude?.hot;
 hot?.snapshot?.(() => { saveNote(); return { ui, quick: $('#quick').value, jn: [...document.querySelectorAll('textarea[name=text]')].map(t => [t.id, t.value]) }; });
 const boot = d => { if (d?.ui) { Object.assign(ui, d.ui); $('#quick').value = d.quick || ''; } render(); (d?.jn || []).forEach(([id, v]) => requestAnimationFrame(() => { const t = document.getElementById(id); if (t) t.value = v; })); };
 if (hot?.ready) hot.ready(boot); else boot(hot?.data);
-Store.init(render, toast); Cal.init(render); Otter.init(render);
+Store.init(render, toast); Cal.init(render); Otter.init(render); Mail.init(render); Health.init(render);

@@ -1,4 +1,5 @@
 const test = require('node:test'), eq = require('node:assert').deepStrictEqual;
+const assert = require('node:assert'), Core = require('../js/core.js');
 const { D, H, parse, nextDate, suggest, columns, normEvent, slice, weather } = require('../js/core.js');
 const today = '2026-12-27'; // a Sunday
 const p = (s, base = today) => parse(s, base, today);
@@ -52,4 +53,13 @@ test('events', () => {
   eq([e.from, e.to, e.allDay], ['2026-12-28', '2026-12-28', true]);
   const n = normEvent({ id: 2, start: { dateTime: '2026-12-28T22:00:00' }, end: { dateTime: '2026-12-29T00:00:00' } }, 'c');
   eq([n.from, n.to, slice(n, n.from).e], ['2026-12-28', '2026-12-28', 1440]);
+});
+test('health titles', () => {
+  eq(Core.health('Health steps 8,432 sleep 7.5'), { steps: 8432, sleep: 7.5 }); eq(Core.health('Health and safety briefing'), null); eq(Core.health('GP: health check'), null);
+});
+test('what pulls hardest', () => {
+  const s = o => Core.score(o, '2026-12-28'), n = o => s(o).n;
+  assert.ok(n({ due: '2026-12-28' }) > n({ due: '2026-12-31' }) && n({ due: '2026-12-31' }) > n({ due: '2026-08-01' }), 'stale dates fade');
+  assert.ok(n({ aimed: true }) > n({ star: true })); eq(s({ due: '2026-08-03' }).why, ['21 weeks past its date']);
+  eq(s({ to: 'Priya', sees: '2026-12-29', star: true }).why, ['You see Priya tomorrow', 'Starred']); eq(n({}), 0);
 });
