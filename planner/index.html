@@ -20,6 +20,7 @@
 <script src="js/store.js"></script>
 <script src="js/calendar.js"></script>
 <script src="js/views.js"></script>
+<script src="js/brain.js"></script>
 <script>
 const $rail = document.getElementById('rail');
 $rail.innerHTML = `<button id="lens" data-a="lens" aria-label="Lens: calendars and tools" title="Lens"></button><button class="add" data-a="quick" aria-label="Add a task" title="Add a task">${I(IC.plus, 26)}</button><button class="round" data-a="settings" aria-label="Settings" title="Settings">${I(IC.dots)}</button><div class="pill">` + [['daily', 'Daily'], ['planner', 'Planner'], ['journal', 'Journal'], ['lists', 'Lists'], ['notes', 'Notes']].map(([k, n]) => `<button data-a="tab" data-v="${k}" data-tab="${k}" aria-label="${n}" title="${n}"><svg viewBox="0 0 24 24" width="27" height="27" fill="currentColor" aria-hidden="true">${DOCK[k]}</svg></button>`).join('') + '</div>';

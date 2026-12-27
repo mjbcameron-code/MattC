@@ -1,7 +1,7 @@
 // Storage. On claude.ai: a private, synced database per person. Opened anywhere else: this browser's localStorage.
 // Every item is its own document, so two devices editing different things never overwrite each other.
 const Store = (() => {
-  const COLLS = ['tasks', 'habits', 'days', 'journal', 'notes', 'meta'], KEY = 'foolscap';
+  const COLLS = ['tasks', 'habits', 'days', 'journal', 'notes', 'meta', 'ticks', 'brain'], KEY = 'foolscap';
   const S = Object.fromEntries(COLLS.map(c => [c, {}])), loaded = {}, pend = {};
   let base = null, listen = () => {}, say = () => {};
   const st = { mode: 'loading', ready: false, note: '', saving: 0 };

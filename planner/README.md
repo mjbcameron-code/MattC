@@ -12,6 +12,8 @@ devices through a private per-person database and reads Google Calendar.
 | `js/store.js` | Saving and syncing. One document per item |
 | `js/calendar.js` | Google Calendar, read only |
 | `js/views.js` | What each screen shows |
+| `js/brain.js` | Live links: the synced copy of the action board, and meeting notes from Otter |
+| `sync/build.py` | Run by a scheduled Claude task: turns the board's data into what the planner reads. Never writes to the board |
 | `js/app.js` | What each button, drag and shortcut does |
 | `css/planner.css` | The look. Paper themes are variable blocks at the top |
 
@@ -22,6 +24,8 @@ devices through a private per-person database and reads Google Calendar.
 - A new field on tasks, habits or notes: just save it. Old items won't have it, so read it with a default.
 
 **Tests:** `node tests/core.test.js` for the logic, `node tests/e2e.js` for the page (needs Playwright).
+
+**Live links:** `brain` holds what the sync writes (`cards`, `info`, `news`); the page only reads it. A tick on a board card is kept in `ticks` and does not change the board; it clears once the board shows the card as done. A planner task made from a card keeps the card's id in `card`.
 
 **Forecast:** comes from whichever subscribed calendar looks like weather (by name, or by titles with temperatures), or the one picked in Settings.
 `Core.weather` reads the event titles; add new title styles there and to its test.

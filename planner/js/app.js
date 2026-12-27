@@ -1,7 +1,7 @@
 // Screen state, actions and events. To add a feature: a view in views.js, an action in A, done.
 const isoNow = () => new Date().toISOString();
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-const ui = { tab: 'daily', day: D.of(), mode: 'plan', pview: 'week', pdate: D.of(), hspan: 'week', filter: '', list: 'overdue', note: '', nq: '', book: '', brush: '', cap: '', sheet: null, drafts: {}, quick: '', adding: false, solo: '', jn: 20 };
+const ui = { tab: 'daily', day: D.of(), mode: 'plan', pview: 'week', pdate: D.of(), hspan: 'week', filter: '', list: 'overdue', note: '', nq: '', book: '', brush: '', cap: '', sheet: null, drafts: {}, quick: '', adding: false, solo: '', jn: 20, more: {}, syncAt: '' };
 const $ = s => document.querySelector(s);
 const TABS = { daily: Daily, planner: Planner, journal: Journal, lists: Lists, notes: Notes };
 
@@ -34,7 +34,7 @@ function draw() {
   document.documentElement.dataset.paper = c.paper;
   const [a, b] = ui.tab === 'planner' && ui.pview !== 'year' ? [D.add(D.month(ui.pdate), -7), D.add(D.addMonths(D.month(ui.pdate), 1), 7)] : [D.week(ui.day, c.start), D.add(D.week(ui.day, c.start), 6)];
   Cal.st.pick = c.wxCal || '';
-  if (Store.st.ready) { Cal.need(a, b, c.hideCals); Cal.need(D.of(), D.add(ui.day < D.of() ? D.of() : ui.day, 6), c.hideCals); }
+  if (Store.st.ready) { Brain.settle(); Cal.need(a, b, c.hideCals); Cal.need(D.of(), D.add(ui.day < D.of() ? D.of() : ui.day, 6), c.hideCals); }
   main.dataset.view = ui.tab === 'daily' && c.layout === 'desk' && ui.mode !== 'time' ? 'desk' : ui.tab;
   const key = main.dataset.view + ui.tab + ui.mode + ui.pview + ui.day + ui.pdate + ui.list, moved = draw.key !== key;
   patch(main, TABS[ui.tab]());
@@ -69,13 +69,13 @@ const move = (id, date, msg) => step(msg || 'Moved to ' + low(date), () => upd('
 function toggle(id) {
   const t = S.tasks[id]; if (!t) return;
   step(t.done ? '' : 'Done', () => {
-    if (t.done) { const n = S.tasks[t.nextId]; if (n && !n.done) put('tasks', n.id, null); return upd('tasks', id, { done: false, doneAt: null, nextId: null }); }
+    if (t.done) { const n = S.tasks[t.nextId]; if (n && !n.done) put('tasks', n.id, null); if (t.card) put('ticks', t.card, null); return upd('tasks', id, { done: false, doneAt: null, nextId: null, ...(t.card && !Brain.get(t.card) && { card: null }) }); }
     let nextId = null;
     if (t.repeat && t.date) {
       const date = Core.nextDate(t.date, t.repeat, D.of(), t.anchor), root = t.root || t.id; nextId = root + '-' + date;
       if (!S.tasks[nextId]) addTask({ ...t, id: nextId, root, date, anchor: t.anchor || +t.date.slice(8), done: false, doneAt: null, subs: (t.subs || []).map(s => ({ ...s, d: false })) });
     }
-    upd('tasks', id, { done: true, doneAt: isoNow(), nextId });
+    upd('tasks', id, { done: true, doneAt: isoNow(), nextId }); if (t.card && Brain.get(t.card)) put('ticks', t.card, { id: t.card, at: isoNow() });
   });
 }
 const habitSet = (id, day, v) => { const h = S.habits[id], log = { ...h.log }; if (v == null) delete log[day]; else log[day] = v; step('', () => upd('habits', id, { log })); };
@@ -97,6 +97,11 @@ const A = {
   tab: v => go(v.v), pgo: v => { ui.pdate = v.v; }, older: () => { ui.jn += 30; }, bookOpen: v => { ui.book = v.v; },
   quick: () => { ui.adding = true; $('#composer').hidden = false; $('#quick').focus(); }, quickShut: () => { ui.adding = false; },
   fold: v => { const s = cfg().shut || []; setCfg({ shut: s.includes(v.v) ? s.filter(x => x !== v.v) : [...s, v.v] }); }, flip: v => { const h = cfg().hide; setCfg({ hide: h.includes(v.v) ? h.filter(x => x !== v.v) : [...h, v.v] }); },
+  more: v => { ui.more[v.v] = !ui.more[v.v]; }, card: v => sheet('card', { id: v.id }), meeting: v => sheet('meeting', { id: v.id }), otterRetry: () => Otter.again(), boardList: () => go('lists', { list: '~' }),
+  cardTick: v => { const on = S.ticks[v.id], l = vals('tasks').find(t => t.card === v.id && !!t.done === !!on); step(on ? '' : 'Done here. The board is unchanged', () => { put('ticks', v.id, on ? null : { id: v.id, at: isoNow() }); if (l) upd('tasks', l.id, { done: !on, doneAt: on ? null : isoNow() }); }); },
+  cardPlan: v => { const c = Brain.get(v.id), date = ui.tab === 'daily' && ui.day > D.of() ? ui.day : D.of(); if (c) step('Added to ' + low(date), () => addTask({ title: c.title, date, list: Brain.board(c), card: c.id })); ui.sheet = null; },
+  itemTask: v => { const m = Otter.get(v.id), x = m?.items[v.i]; if (x) step('Added to today', () => addTask({ title: x.text, date: D.of(), notes: `From ${m.title}, ${relDay(m.date)}`, from: m.id + '|' + v.i })); },
+  syncNow: async () => { const id = Brain.info().trigger; if (!id) return; ui.syncAt = isoNow(); render(); try { await Otter.fire(id); toast('Syncing. It takes a few minutes and updates by itself.'); } catch { ui.syncAt = ''; toast("Couldn't start the sync. It still runs on its own."); render(); } },
   wxHelp: () => sheet('weather'),
   wxLink: async () => { const t = ($('#d-town').value || '').trim(); if (!t) return toast('Type your town first'); const l = 'https://weather-in-calendar.com/cal/weather-cal.php?city=' + encodeURIComponent(t.replace(/\s*,\s*/g, ',')) + '&units=metric&temperature=low-high'; Object.assign(ui.sheet, { link: l }); ui.sheet.d.town = t; render(); try { await navigator.clipboard.writeText(l); toast('Link copied'); } catch { toast('Copy the link shown'); } }, wxCheck: async () => { await Cal.retry(); const w = Cal.weather; ui.sheet = null; toast(w ? 'Found ' + w.name : 'No weather calendar yet'); render(); },
   lens: () => sheet('lens'), soloMode: () => { ui.sheet.solo = !(ui.sheet.solo || ui.solo); ui.solo = ''; },
@@ -134,10 +139,10 @@ const A = {
   pinNote: () => upd('notes', ui.note, { pin: !S.notes[ui.note].pin }), delNote: () => { step('Note deleted', () => put('notes', ui.note, null)); ui.note = ''; },
   search: () => sheet('search', { q: '' }), settings: () => sheet('settings'), close: () => { ui.sheet = null; }, undo: () => { $('#toast').classList.remove('on'); undoLast(); },
   set: v => { const [k, x] = v.v.split(':'); setCfg({ [k]: k === 'start' ? +x : x }); }, secUp: v => { const s = [...cfg().sections], i = s.indexOf(v.v); [s[i - 1], s[i]] = [s[i], s[i - 1]]; setCfg({ sections: s }); },
-  backup: async () => { const t = JSON.stringify({ foolscap: 1, ...S }); try { await navigator.clipboard.writeText(t); toast('Backup copied'); } catch { ui.sheet.d.paste = t; toast("Couldn't reach the clipboard. Copy it from the box below."); render(); } },
+  backup: async () => { const t = JSON.stringify({ foolscap: 1, ...S, brain: undefined, ticks: undefined }); try { await navigator.clipboard.writeText(t); toast('Backup copied'); } catch { ui.sheet.d.paste = t; toast("Couldn't reach the clipboard. Copy it from the box below."); render(); } },
   restore: () => {
     let d; try { d = JSON.parse(ui.sheet.d.paste); } catch { } if (!d?.foolscap) return toast("That doesn't look like a backup");
-    let n = 0; step('', () => Store.COLLS.forEach(c => Object.entries(d[c] || {}).forEach(([id, doc]) => { if (doc && typeof doc === 'object' && /^[\w.~:@+-]+$/.test(id)) { put(c, id, doc); n++; } }))); ui.sheet.d.paste = ''; toast(`${plural(n, 'item')} restored`, true);
+    let n = 0; step('', () => Store.COLLS.filter(c => c !== 'brain' && c !== 'ticks').forEach(c => Object.entries(d[c] || {}).forEach(([id, doc]) => { if (doc && typeof doc === 'object' && /^[\w.~:@+-]+$/.test(id)) { put(c, id, doc); n++; } }))); ui.sheet.d.paste = ''; toast(`${plural(n, 'item')} restored`, true);
   },
 };
 const F = { // forms: data-s="name"
@@ -272,4 +277,4 @@ const hot = window.claude?.hot;
 hot?.snapshot?.(() => { saveNote(); return { ui, quick: $('#quick').value, jn: [...document.querySelectorAll('textarea[name=text]')].map(t => [t.id, t.value]) }; });
 const boot = d => { if (d?.ui) { Object.assign(ui, d.ui); $('#quick').value = d.quick || ''; } render(); (d?.jn || []).forEach(([id, v]) => requestAnimationFrame(() => { const t = document.getElementById(id); if (t) t.value = v; })); };
 if (hot?.ready) hot.ready(boot); else boot(hot?.data);
-Store.init(render, toast); Cal.init(render);
+Store.init(render, toast); Cal.init(render); Otter.init(render);

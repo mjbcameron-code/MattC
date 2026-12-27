@@ -6,16 +6,18 @@ const vals = c => Object.values(S[c]);
 
 const DEFAULTS = {
   layout: 'desk', paper: 'charcoal', scene: 'hills', start: 0, from: '09:00', to: '17:30', hideCals: [], hide: [],
-  sections: ['agenda', 'journal', 'jotter', 'forecast', 'running', 'outstanding', 'tasks', 'focus', 'habits'],
+  sections: ['agenda', 'brief', 'journal', 'jotter', 'forecast', 'running', 'brain', 'meetings', 'outstanding', 'tasks', 'news', 'focus', 'habits'],
   intents: [{ id: 'hol', name: 'Holiday', c: 1 }, { id: 'focus', name: 'Deep work', c: 2 }, { id: 'travel', name: 'Travel', c: 3 }, { id: 'dead', name: 'Deadline', c: 4 }, { id: 'rest', name: 'Rest', c: 5 }],
 };
 const cfg = () => {
   const c = { ...DEFAULTS, ...S.meta.settings };
-  return { ...c, sections: [...c.sections, ...DEFAULTS.sections.filter(k => !c.sections.includes(k))] }; // new sections reach saved orders
+  const sections = [...c.sections]; // new sections slot into saved orders after their default neighbour
+  DEFAULTS.sections.forEach((k, i, a) => { if (!sections.includes(k)) sections.splice(sections.indexOf(a[i - 1]) + 1, 0, k); });
+  return { ...c, sections };
 };
 // Calendars to leave out right now: the hidden ones, or all but one while soloing.
 const hid = () => ui.solo ? Cal.st.cals.map(c => c.id).filter(id => id !== ui.solo) : cfg().hideCals;
-const SECTION = { agenda: 'Agenda', outstanding: 'Outstanding', tasks: 'To do', focus: 'Focus', habits: 'Habits', journal: 'Journal', jotter: 'Jotter', running: 'Running today', forecast: 'Forecast' };
+const SECTION = { agenda: 'Agenda', outstanding: 'Outstanding', tasks: 'To do', focus: 'Focus', habits: 'Habits', journal: 'Journal', jotter: 'Jotter', running: 'Running today', forecast: 'Forecast', brief: 'Morning brief', brain: "Matt's Brain", meetings: 'Meeting notes', news: "What's changed" };
 const PAPERS = { charcoal: 'Charcoal', foolscap: 'Foolscap', ledger: 'Ledger', manila: 'Manila', blueprint: 'Blueprint' };
 const PRI = ['None', 'Low', 'Medium', 'High'];
 
@@ -177,7 +179,7 @@ function Daily() {
   else {
     const secs = c.sections.filter(k => !c.hide.includes(k)).filter(k => k !== 'running').map(k => [k, Section[k](d)]).filter(x => x[1] != null);
     const html = ([k, h]) => { const n = k === 'outstanding' ? Q.overdue().length : k === 'tasks' ? Q.day(d).filter(t => !t.done && !t.time).length : 0; return `<section class="s-${k}" data-k="${k}"><h2>${SECTION[k]}${n ? ` <small>${n}</small>` : ''}</h2>${h}</section>`; };
-    const left = secs.filter(([k]) => ['agenda', 'outstanding', 'tasks'].includes(k)), right = secs.filter(x => !left.includes(x));
+    const left = secs.filter(([k]) => ['agenda', 'brief', 'brain', 'meetings', 'outstanding', 'tasks'].includes(k)), right = secs.filter(x => !left.includes(x));
     body = gaz ? `<p class="lead">${headline(d)}</p><div class="cols">${secs.map(html).join('')}</div>` : `<div class="spread"><div class="leaf">${left.map(html).join('')}</div><div class="leaf">${right.map(html).join('')}</div></div>`;
   }
   return `<article class="daily ${gaz ? 'gaz' : ''}" data-swipe>${nav}${strip(d)}<div class="sheet">${head}${body}${c.scene === 'blank' || desk ? '' : scene(d)}</div></article>`;
@@ -287,19 +289,21 @@ const TEMPLATES = [
 // ---------- lists ----------
 const LISTS = { overdue: ['Outstanding', Q.overdue], loose: ['Unscheduled', Q.loose], upcoming: ['Upcoming', () => vals('tasks').filter(t => !t.done && !t.aside && t.date >= D.of()).sort((a, b) => a.date.localeCompare(b.date) || byOrder(a, b))], aside: ['Set aside', Q.aside], done: ['Done', () => vals('tasks').filter(t => t.done).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || '')).slice(0, 200)] };
 function listItems(k) {
+  if (k[0] === '~') return Brain.open().filter(c => k === '~' || c.board === k.slice(1)).sort(Brain.rank);
   if (LISTS[k]) return LISTS[k][1]();
   const v = k.slice(1); return vals('tasks').filter(t => !t.done && (k[0] === '#' ? (t.tags || []).includes(v) : t.list === v)).sort((a, b) => (a.date || '9').localeCompare(b.date || '9') || byOrder(a, b));
 }
 function Lists() {
-  const cur = ui.list, ts = listItems(cur), name = LISTS[cur]?.[0] || (cur[0] === '#' ? cur : cur.slice(1));
+  const cur = ui.list, ts = listItems(cur), name = LISTS[cur]?.[0] || (cur === '~' ? "Matt's Brain" : cur[0] === '~' ? Brain.boards().find(b => b.id === cur.slice(1))?.name || 'Board' : cur[0] === '#' ? cur : cur.slice(1));
   const link = (k, n) => `<button data-a="openList" data-v="${esc(k)}" aria-current="${k === cur}">${esc(n)}${k === 'done' ? '' : `<small>${listItems(k).length || ''}</small>`}</button>`;
   let body;
   if (cur === 'overdue') {
     const g = [['Yesterday', 1, 1], ['Earlier this week', 2, 7], ['This past month', 8, 31], ['Older', 32, 1e9]].map(([n, a, b]) => [n, ts.filter(t => { const x = D.diff(D.of(), t.date); return x >= a && x <= b; })]).filter(x => x[1].length);
     body = g.map(([n, x]) => `<section data-k="${n}"><h2>${n} <small>${x.length}</small></h2>${taskList(x, { date: 1 })}</section>`).join('');
-  } else body = taskList(ts, { date: 1 });
+  } else if (cur[0] === '~') { const g = [['Overdue', c => !c.wait && c.due && c.due < D.of()], ['Coming up', c => !c.wait && c.due >= D.of()], ['No date', c => !c.wait && !c.due], ['Waiting on others', c => c.wait]]; body = g.map(([n, f]) => [n, ts.filter(f)]).filter(x => x[1].length).map(([n, x]) => `<section data-k="${n}"><h2>${n} <small>${x.length}</small></h2>${cardList(x, { board: cur === '~' })}</section>`).join('') + syncLine(); }
+  else body = taskList(ts, { date: 1 });
   const none = { overdue: 'Nothing has slipped. Lovely.', loose: 'Every task has a home.', upcoming: 'Nothing ahead yet.', aside: 'Nothing set aside. Use it for "not now" without the guilt.', done: 'Finished tasks land here.' }[cur] || 'Nothing open here.';
-  return `<article class="lists"><nav class="side" aria-label="Lists"><h1 class="cap">Lists</h1>${link('overdue', 'Outstanding')}<h2>Smart lists</h2>${Object.entries(LISTS).filter(([k]) => k !== 'overdue').map(([k, v]) => link(k, v[0])).join('')}${Q.lists().length ? '<h2>Lists</h2>' + Q.lists().map(l => link('@' + l, l)).join('') : ''}${Q.tags().length ? '<h2>Tags</h2>' + Q.tags().map(t => link('#' + t, '#' + t)).join('') : ''}</nav><div class="main"><header class="ptitle"><h1>${esc(name)}</h1></header>${body}${ts.length ? '' : `<p class="hint">${none}</p>`}${cur === 'overdue' && ts.length ? '<button class="solid" data-a="planDay">Sort these out one by one</button>' : ''}</div></article>`;
+  return `<article class="lists"><nav class="side" aria-label="Lists"><h1 class="cap">Lists</h1>${link('overdue', 'Outstanding')}<h2>Smart lists</h2>${Object.entries(LISTS).filter(([k]) => k !== 'overdue').map(([k, v]) => link(k, v[0])).join('')}${Brain.on ? `<h2>Matt's Brain</h2>${link('~', 'All open')}${Brain.boards().map(b => link('~' + b.id, b.name)).join('')}` : ''}${Q.lists().length ? '<h2>Lists</h2>' + Q.lists().map(l => link('@' + l, l)).join('') : ''}${Q.tags().length ? '<h2>Tags</h2>' + Q.tags().map(t => link('#' + t, '#' + t)).join('') : ''}</nav><div class="main"><header class="ptitle"><h1>${esc(name)}</h1></header>${body}${ts.length ? '' : `<p class="hint">${none}</p>`}${cur === 'overdue' && ts.length ? '<button class="solid" data-a="planDay">Sort these out one by one</button>' : ''}</div></article>`;
 }
 
 // ---------- notes ----------
@@ -360,7 +364,7 @@ const Sheet = {
   event({ id }) {
     const e = Cal.get(id); if (!e) return '<h2>Event</h2><p>This event is no longer loaded.</p>';
     const safe = u => /^https:\/\//.test(u);
-    return `<h2>${esc(e.title)}</h2><p>${D.fmt(e.from, { weekday: 'long', day: 'numeric', month: 'long' })}${e.to !== e.from ? ' to ' + D.fmt(e.to, { weekday: 'long', day: 'numeric', month: 'long' }) : ''}${e.allDay ? ', all day' : `, ${T.str(e.s)} to ${T.str(e.e % 1440)}`}</p>${e.where ? `<p>${esc(e.where)}</p>` : ''}<p class="hint">${esc(Cal.st.cals.find(c => c.id === e.cal)?.name)}</p><footer>${safe(e.join) ? `<a class="solid" href="${esc(e.join)}" target="_blank" rel="noopener">Join call</a>` : ''}${e.where && !safe(e.where) ? `<a class="soft" href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(e.where)}" target="_blank" rel="noopener">Map</a>` : ''}${safe(e.link) ? `<a class="soft" href="${esc(e.link)}" target="_blank" rel="noopener">Open in Google Calendar</a>` : ''}<button class="soft" data-a="eventTask" data-id="${esc(id)}">Add a prep task</button></footer>`;
+    return `<h2>${esc(e.title)}</h2><p>${D.fmt(e.from, { weekday: 'long', day: 'numeric', month: 'long' })}${e.to !== e.from ? ' to ' + D.fmt(e.to, { weekday: 'long', day: 'numeric', month: 'long' }) : ''}${e.allDay ? ', all day' : `, ${T.str(e.s)} to ${T.str(e.e % 1440)}`}</p>${e.where ? `<p>${esc(e.where)}</p>` : ''}<p class="hint">${esc(Cal.st.cals.find(c => c.id === e.cal)?.name)}</p>${eventContext(e)}<footer>${safe(e.join) ? `<a class="solid" href="${esc(e.join)}" target="_blank" rel="noopener">Join call</a>` : ''}${e.where && !safe(e.where) ? `<a class="soft" href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(e.where)}" target="_blank" rel="noopener">Map</a>` : ''}${safe(e.link) ? `<a class="soft" href="${esc(e.link)}" target="_blank" rel="noopener">Open in Google Calendar</a>` : ''}<button class="soft" data-a="eventTask" data-id="${esc(id)}">Add a prep task</button></footer>`;
   },
   habit({ d, isNew }) {
     const num = d.kind !== 'check';
@@ -386,8 +390,8 @@ const Sheet = {
   },
   search({ q }) {
     const s = q.trim().toLowerCase(), hit = x => x.toLowerCase().includes(s);
-    const ts = s ? vals('tasks').filter(t => hit(t.title + ' ' + (t.notes || '') + ' ' + (t.list || '') + ' ' + (t.tags || []).map(x => '#' + x).join(' '))).slice(0, 30) : [], ns = s ? vals('notes').filter(n => hit(n.title + ' ' + n.body)).slice(0, 15) : [], js = s ? vals('journal').filter(j => hit(j.text)).slice(0, 15) : [];
-    return `<h2>Search</h2><input id="q" type="search" data-i="q" value="${esc(q)}" class="big" placeholder="Tasks, notes, journal" aria-label="Search everything">${ts.length ? `<h3>Tasks</h3>${taskList(ts, { date: 1 })}` : ''}${ns.length ? `<h3>Notes</h3><ul class="found">${ns.map(n => `<li><button data-a="note" data-id="${esc(n.id)}"><b>${esc(n.title || 'Untitled')}</b> ${esc((n.body || '').slice(0, 80))}</button></li>`).join('')}</ul>` : ''}${js.length ? `<h3>Journal</h3><ul class="found">${js.map(j => `<li><button data-a="day" data-v="${j.date}"><b>${relDay(j.date)}</b> ${esc(j.text.slice(0, 90))}</button></li>`).join('')}</ul>` : ''}${s && !ts.length && !ns.length && !js.length ? '<p class="hint">Nothing found.</p>' : ''}`;
+    const ts = s ? vals('tasks').filter(t => hit(t.title + ' ' + (t.notes || '') + ' ' + (t.list || '') + ' ' + (t.tags || []).map(x => '#' + x).join(' '))).slice(0, 30) : [], ns = s ? vals('notes').filter(n => hit(n.title + ' ' + n.body)).slice(0, 15) : [], cs = s ? Brain.open().filter(c => hit(c.title + ' ' + (c.notes || '') + ' ' + (c.to || ''))).slice(0, 20) : [], js = s ? vals('journal').filter(j => hit(j.text)).slice(0, 15) : [];
+    return `<h2>Search</h2><input id="q" type="search" data-i="q" value="${esc(q)}" class="big" placeholder="Tasks, board, notes, journal" aria-label="Search everything">${ts.length ? `<h3>Tasks</h3>${taskList(ts, { date: 1 })}` : ''}${cs.length ? `<h3>Matt's Brain</h3>${cardList(cs)}` : ''}${ns.length ? `<h3>Notes</h3><ul class="found">${ns.map(n => `<li><button data-a="note" data-id="${esc(n.id)}"><b>${esc(n.title || 'Untitled')}</b> ${esc((n.body || '').slice(0, 80))}</button></li>`).join('')}</ul>` : ''}${js.length ? `<h3>Journal</h3><ul class="found">${js.map(j => `<li><button data-a="day" data-v="${j.date}"><b>${relDay(j.date)}</b> ${esc(j.text.slice(0, 90))}</button></li>`).join('')}</ul>` : ''}${s && !ts.length && !ns.length && !js.length && !cs.length ? '<p class="hint">Nothing found.</p>' : ''}`;
   },
   settings({ d }) {
     const c = cfg(), opt = (k, o) => seg('set', o.map(([v, n]) => [k + ':' + v, n]), k + ':' + c[k], k);
