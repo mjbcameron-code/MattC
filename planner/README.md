@@ -17,7 +17,6 @@ devices through a private per-person database and reads Google Calendar.
 
 **Adding things**
 - A Daily section: add a function to `Section` and a name to `SECTION` in `views.js`, and its key to `DEFAULTS.sections`.
-  Anyone who has already reordered their sections has a saved list, so merge the new key into it in `cfg()`.
 - A button: give it `data-a="name"` and add `name` to `A` in `app.js`. Wrap changes in `step()` to get undo.
 - A paper theme: a `[data-paper=...]` block in the CSS and a name in `PAPERS`.
 - A new field on tasks, habits or notes: just save it. Old items won't have it, so read it with a default.
@@ -25,4 +24,4 @@ devices through a private per-person database and reads Google Calendar.
 **Tests:** `node tests/core.test.js` for the logic, `node tests/e2e.js` for the page (needs Playwright).
 
 **Quick add:** `Call Sam tomorrow 3pm for 30m #work @Clients !!`, also `every weekday`, `fri 2-3:30pm`, `31 jan`, `in 2 weeks`, `someday`.
-**Keys:** `n` new task, `t` today, `p` plan your day, `/` search, `1` to `4` tabs, arrows to turn pages, `Ctrl/Cmd+Z` undo.
+**Keys:** `n` new task, `t` today, `p` plan your day, `/` search, `l` lens, `1` to `5` tabs, arrows to turn pages, `Ctrl/Cmd+Z` undo.

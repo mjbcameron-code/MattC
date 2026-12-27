@@ -1,9 +1,9 @@
 // Screen state, actions and events. To add a feature: a view in views.js, an action in A, done.
 const isoNow = () => new Date().toISOString();
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-const ui = { tab: 'daily', day: D.of(), mode: 'plan', pview: 'week', pdate: D.of(), hspan: 'week', filter: '', list: 'overdue', note: '', nq: '', book: '', brush: '', cap: '', sheet: null, drafts: {}, quick: '' };
+const ui = { tab: 'daily', day: D.of(), mode: 'plan', pview: 'week', pdate: D.of(), hspan: 'week', filter: '', list: 'overdue', note: '', nq: '', book: '', brush: '', cap: '', sheet: null, drafts: {}, quick: '', adding: false, solo: '', jn: 20 };
 const $ = s => document.querySelector(s);
-const TABS = { daily: Daily, planner: Planner, lists: Lists, notes: Notes };
+const TABS = { daily: Daily, planner: Planner, journal: Journal, lists: Lists, notes: Notes };
 
 // ---------- rendering: patch the page in place, never touch the field being typed in ----------
 function morph(a, b) {
@@ -34,12 +34,14 @@ function draw() {
   document.documentElement.dataset.paper = c.paper;
   const [a, b] = ui.tab === 'planner' && ui.pview !== 'year' ? [D.add(D.month(ui.pdate), -7), D.add(D.addMonths(D.month(ui.pdate), 1), 7)] : [D.week(ui.day, c.start), D.add(D.week(ui.day, c.start), 6)];
   if (Store.st.ready) { Cal.need(a, b, c.hideCals); }
-  const key = ui.tab + ui.mode + ui.pview + ui.day + ui.pdate + ui.list, moved = draw.key !== key;
+  main.dataset.view = ui.tab === 'daily' && c.layout === 'desk' && ui.mode !== 'time' ? 'desk' : ui.tab;
+  const key = main.dataset.view + ui.tab + ui.mode + ui.pview + ui.day + ui.pdate + ui.list, moved = draw.key !== key;
   patch(main, TABS[ui.tab]());
-  if (moved) { main.scrollTop = 0; draw.key = key; const g = $('#grid'); if (g) g.scrollTop = Math.max(0, (ui.day === D.of() ? new Date().getHours() * 60 - 90 : T.min(c.from) - 30) * PX); }
+  if (moved) { main.scrollTop = 0; draw.key = key; const r = $('#dr'); if (r) r.scrollTop = 0; const g = $('#grid'); if (g) g.scrollTop = Math.max(0, (ui.day === D.of() ? nowMin() - 45 : T.min(c.from) - 30) * PX); }
   document.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-current', x.dataset.tab === ui.tab ? 'page' : 'false'));
   const s = $('#status'); s.textContent = Store.st.note || (loading ? 'Opening your planner…' : ''); s.hidden = !s.textContent;
-  $('#composer').hidden = ui.tab === 'notes';
+  $('#composer').hidden = !ui.adding;
+  patch($('#backdrop'), c.scene !== 'blank' && (main.dataset.view === 'desk' || ui.tab === 'lists') ? backdrop() : ''); patch($('#lens'), Lens(46));
   const dlg = $('#sheet');
   if (ui.sheet) {
     patch($('#sheetBody'), Sheet[ui.sheet.type](ui.sheet));
@@ -87,9 +89,17 @@ function suggestTimes(d) {
   if (n < todo.length) toast(n ? `${todo.length - n} didn't fit in your working hours` : 'No room left in your working hours today');
 }
 
+const dayText = d => [D.fmt(d, { weekday: 'long', day: 'numeric', month: 'long' }), ...Q.events(d).map(e => (e.allDay ? '' : T.str(e.s) + ' ') + e.title), ...Q.day(d).filter(t => !t.done).map(t => (t.time ? t.time + ' ' : 'To do: ') + t.title)].join('\n');
+
 // ---------- actions: data-a="name" on any button ----------
 const A = {
-  tab: v => go(v.v), day: v => { ui.drafts = {}; go('daily', { day: v.v === 'today' ? D.of() : v.v }); }, shift: v => { ui.drafts = {}; ui.day = D.add(ui.day, +v.v); },
+  tab: v => go(v.v), pgo: v => { ui.pdate = v.v; }, older: () => { ui.jn += 30; }, bookOpen: v => { ui.book = v.v; },
+  quick: () => { ui.adding = true; $('#composer').hidden = false; $('#quick').focus(); }, quickShut: () => { ui.adding = false; },
+  fold: v => { const s = cfg().shut || []; setCfg({ shut: s.includes(v.v) ? s.filter(x => x !== v.v) : [...s, v.v] }); }, flip: v => { const h = cfg().hide; setCfg({ hide: h.includes(v.v) ? h.filter(x => x !== v.v) : [...h, v.v] }); },
+  lens: () => sheet('lens'), soloMode: () => { ui.sheet.solo = !(ui.sheet.solo || ui.solo); ui.solo = ''; },
+  calTap: v => { if (ui.sheet.solo || ui.solo) { ui.solo = ui.solo === v.id ? '' : v.id; ui.sheet.solo = true; } else { const h = cfg().hideCals; setCfg({ hideCals: h.includes(v.id) ? h.filter(x => x !== v.id) : [...h, v.id] }); } },
+  hear: () => { if (!window.speechSynthesis) return toast("This device can't read aloud here"); if (speechSynthesis.speaking) return speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(dayText(ui.day).replace(/\n/g, '. ')); u.lang = 'en-GB'; speechSynthesis.speak(u); },
+  copyDay: async () => { try { await navigator.clipboard.writeText(dayText(ui.day)); toast('Day copied'); } catch { toast("Couldn't reach the clipboard"); } }, day: v => { ui.drafts = {}; go('daily', { day: v.v === 'today' ? D.of() : v.v }); }, shift: v => { ui.drafts = {}; ui.day = D.add(ui.day, +v.v); },
   mode: v => { ui.mode = v.v; draw.key = ''; }, pview: v => { ui.pview = v.v; }, hspan: v => { ui.hspan = v.v; }, pnow: () => { ui.pdate = D.of(); },
   pshift: v => { const n = +v.v, k = ui.pview === 'habits' ? ui.hspan : ui.pview; ui.pdate = k === 'week' ? D.add(ui.pdate, 7 * n) : D.addMonths(D.month(ui.pdate), k === 'year' ? 12 * n : n); },
   openMonth: v => { ui.pview = 'month'; ui.pdate = v.v; }, yday: v => { if (!ui.brush) A.day(v); }, brush: v => { ui.brush = ui.brush === v.v ? '' : v.v; },
@@ -117,7 +127,7 @@ const A = {
   habitLog: v => sheet('hlog', { id: v.id, day: v.day, d: { v: H.val(S.habits[v.id], v.day) ?? '' } }),
   habitSkip: v => { habitSet(v.id, v.day, (S.habits[v.id].log || {})[v.day] === 's' ? null : 's'); ui.sheet = null; },
   delHabit: v => { step('Habit deleted', () => put('habits', v.id, null)); ui.sheet = null; },
-  note: v => go('notes', { note: v.id }), newNote: () => { const id = uid(); if (put('notes', id, { id, title: '', body: '', book: ui.book, tags: [], at: isoNow() })) { go('notes', { note: id }); requestAnimationFrame(() => requestAnimationFrame(() => $('#n-title')?.focus())); } },
+  note: v => go('notes', { note: v.id }), newNote: () => { const id = uid(); if (put('notes', id, { id, title: '', body: '', book: ui.book === '~' ? '' : ui.book, tags: [], at: isoNow() })) { go('notes', { note: id }); requestAnimationFrame(() => requestAnimationFrame(() => $('#n-title')?.focus())); } },
   pinNote: () => upd('notes', ui.note, { pin: !S.notes[ui.note].pin }), delNote: () => { step('Note deleted', () => put('notes', ui.note, null)); ui.note = ''; },
   search: () => sheet('search', { q: '' }), settings: () => sheet('settings'), close: () => { ui.sheet = null; }, undo: () => { $('#toast').classList.remove('on'); undoLast(); },
   set: v => { const [k, x] = v.v.split(':'); setCfg({ [k]: k === 'start' ? +x : x }); }, secUp: v => { const s = [...cfg().sections], i = s.indexOf(v.v); [s[i - 1], s[i]] = [s[i], s[i - 1]]; setCfg({ sections: s }); },
@@ -157,10 +167,11 @@ const C = { // committed field changes: data-c="name"
 let noteT; const noteDraft = {};
 function saveNote() {
   clearTimeout(noteT);
-  for (const id in noteDraft) { const o = noteDraft[id]; delete noteDraft[id]; if (S.notes[id]) Store.put('notes', id, { ...S.notes[id], ...o, at: isoNow() }); }
+  for (const id in noteDraft) { const o = noteDraft[id]; delete noteDraft[id]; if (S.notes[id] || id.startsWith('jot-')) Store.put('notes', id, { ...(S.notes[id] || { id, title: '', book: '', tags: [] }), ...o, at: isoNow() }); }
 }
 const N = { // live typing: data-i="name"
   q: (v, e) => { ui.sheet.q = e.value; render(); }, nq: (v, e) => { ui.nq = e.value; render(); }, cap: (v, e) => { ui.cap = e.value; },
+  jot: (v, e) => { noteDraft[v.id] = { body: e.value }; clearTimeout(noteT); noteT = setTimeout(saveNote, 700); },
   note: (v, e, ev) => {
     const d = noteDraft[ui.note] ||= {};
     if (v.v === 'body') { // a finished line starting with [] becomes a real task
@@ -186,20 +197,21 @@ document.addEventListener('click', e => {
 document.addEventListener('submit', e => { const f = e.target.closest('[data-s]'); if (!f) return; e.preventDefault(); F[f.dataset.s](f); render(); });
 document.addEventListener('change', e => { const x = e.target; if (x.dataset.c) { C[x.dataset.c](x.dataset, x); render(); } if (x.dataset.d && x.nodeName === 'SELECT') { ui.sheet.d[x.dataset.d] = x.value; render(); } });
 document.addEventListener('input', e => { const x = e.target; if (x.id === 'quick') return preview(); if (x.dataset.i) N[x.dataset.i]?.(x.dataset, x, e); if (x.dataset.d && ui.sheet) ui.sheet.d[x.dataset.d] = x.value; });
-document.addEventListener('focusout', e => { if (e.target.dataset?.i === 'note') { saveNote(); render(); } });
+document.addEventListener('focusout', e => { if (/^(note|jot)$/.test(e.target.dataset?.i)) { saveNote(); render(); } });
 $('#sheet').addEventListener('close', () => { ui.sheet = null; }); $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') { ui.sheet = null; render(); } });
 document.addEventListener('keydown', e => {
   const typing = /INPUT|TEXTAREA|SELECT/.test(e.target.nodeName), blank = e.target.id === 'quick' && !e.target.value;
   if ((e.metaKey || e.ctrlKey) && e.key === 'z' && (!typing || blank)) { e.preventDefault(); undoLast(); return; }
   if (e.target.name === 'text' && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) return e.target.form.requestSubmit();
-  if (typing || ui.sheet || e.metaKey || e.ctrlKey || e.altKey) { if (e.key === 'Escape' && e.target.id === 'quick') e.target.blur(); return; }
-  const k = { n: () => $('#quick').focus(), '/': A.search, t: () => ui.tab === 'planner' ? A.pnow() : A.day({ v: 'today' }), p: A.planDay, ArrowLeft: () => ui.tab === 'planner' ? A.pshift({ v: -1 }) : ui.tab === 'daily' && A.shift({ v: -1 }), ArrowRight: () => ui.tab === 'planner' ? A.pshift({ v: 1 }) : ui.tab === 'daily' && A.shift({ v: 1 }), 1: () => go('daily'), 2: () => go('planner'), 3: () => go('lists'), 4: () => go('notes') }[e.key];
+  if (typing || ui.sheet || e.metaKey || e.ctrlKey || e.altKey) { if (e.key === 'Escape' && e.target.id === 'quick') { ui.adding = false; e.target.blur(); render(); } return; }
+  const k = { n: A.quick, '/': A.search, t: () => ui.tab === 'planner' ? A.pnow() : A.day({ v: 'today' }), p: A.planDay, ArrowLeft: () => ui.tab === 'planner' ? A.pshift({ v: -1 }) : ui.tab === 'daily' && A.shift({ v: -1 }), ArrowRight: () => ui.tab === 'planner' ? A.pshift({ v: 1 }) : ui.tab === 'daily' && A.shift({ v: 1 }), 1: () => go('daily'), 2: () => go('planner'), 3: () => go('journal'), 4: () => go('lists'), 5: () => go('notes'), l: A.lens }[e.key];
   if (k) { e.preventDefault(); k(); render(); }
 });
 
 // Drag by the dots: reorder, move to another day, onto the timeline, or back to the tray. Drag a block's foot to resize.
 const hitAt = (x, y, sel) => document.elementFromPoint(x, y)?.closest(sel);
 document.addEventListener('pointerdown', e => {
+  if (ui.adding && !$('#quick').value && !e.target.closest('#composer,#toast,[data-a=quick]')) { ui.adding = false; render(); }
   const p = e.target.closest('[data-paint]');
   if (p && ui.brush) { e.preventDefault(); batch = []; dragging = { paint: 1, seen: {} }; paint(p); return; }
   const z = e.target.closest('[data-size]'); if (z) { e.preventDefault(); const t = S.tasks[z.dataset.size]; dragging = { size: t.id, el: z.parentNode, y: e.clientY, dur: t.dur || 30, n: t.dur || 30 }; return; }
@@ -216,7 +228,7 @@ document.addEventListener('pointermove', e => {
   document.querySelectorAll('.over-drop').forEach(x => x.classList.remove('over-drop'));
   const t = hitAt(e.clientX, e.clientY, '[data-row],[data-drop-time],[data-drop-day],[data-drop-tray]'); if (t) t.classList.add('over-drop');
   const time = hitAt(e.clientX, e.clientY, '[data-drop-time]'); g.ghost.textContent = (time ? T.str(slot(g, e, time)) + ' ' : '') + S.tasks[g.id].title;
-  const sc = hitAt(e.clientX, e.clientY, '#grid') || $('#main'), r = sc.getBoundingClientRect(); if (e.clientY > r.bottom - 40) sc.scrollTop += 12; else if (e.clientY < r.top + 40) sc.scrollTop -= 12;
+  const sc = hitAt(e.clientX, e.clientY, '#grid,#dr') || $('#main'), r = sc.getBoundingClientRect(); if (e.clientY > r.bottom - 40) sc.scrollTop += 12; else if (e.clientY < r.top + 40) sc.scrollTop -= 12;
 });
 const slot = (g, e, el) => Math.max(0, Math.min(1425, Math.round((e.clientY - (g.el.classList.contains('blk') ? g.dy : 0) - el.getBoundingClientRect().top) / PX / 15) * 15));
 function endDrag(e) {
@@ -228,7 +240,7 @@ function endDrag(e) {
   if (!g.ghost) { justDragged = 0; return render(); }
   const at = s => hitAt(e.clientX, e.clientY, s), t = S.tasks[g.id], time = at('[data-drop-time]'), tray = at('[data-drop-tray]'), row = at('[data-row]'), day = at('[data-drop-day]');
   if (time) { const m = slot(g, e, time); if (ui.drafts[g.id] != null) ui.drafts[g.id] = m; else step('Set for ' + T.str(m), () => upd('tasks', g.id, { date: time.dataset.dropTime, time: T.str(m), dur: t.dur || 30 })); }
-  else if (tray) { if (ui.drafts[g.id] != null) delete ui.drafts[g.id]; else if (t.time) step('Time cleared', () => upd('tasks', g.id, { time: null })); }
+  else if (tray && g.el.classList.contains('blk')) { if (ui.drafts[g.id] != null) delete ui.drafts[g.id]; else if (t.time) step('Time cleared', () => upd('tasks', g.id, { time: null })); }
   else if (day && (day.dataset.dropDay !== t.date)) move(g.id, day.dataset.dropDay);
   else if (row && row.dataset.row !== g.id) {
     const o = S.tasks[row.dataset.row], sib = [...row.parentNode.children].map(x => S.tasks[x.dataset.row]).filter(x => x && x.id !== g.id), r = row.getBoundingClientRect(), i = sib.indexOf(o) + (e.clientY > r.top + r.height / 2 ? 1 : 0), a = sib[i - 1]?.order, b = sib[i]?.order;

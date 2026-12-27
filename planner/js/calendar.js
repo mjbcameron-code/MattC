@@ -47,7 +47,7 @@ const Cal = (() => {
     refresh(from, to, hidden) { if (st.on) for (let m = Core.D.month(from); m <= to; m = Core.D.addMonths(m, 1)) visible(hidden).forEach(c => load(m, c.id, true)); },
     on(d, hidden) {
       const seen = new Map(), m = Core.D.month(d);
-      visible(hidden).forEach((c, i) => (months[m + '|' + c.id] || []).forEach(e => { if (e.from <= d && e.to >= d) seen.set(e.id, { ...Core.slice(e, d), hue: st.cals.indexOf(c) % 5 }); }));
+      visible(hidden).forEach((c, i) => (months[m + '|' + c.id] || []).forEach(e => { if (e.from <= d && e.to >= d) seen.set(e.id, { ...Core.slice(e, d), hue: st.cals.indexOf(c) % 8 }); }));
       return [...seen.values()].sort((a, b) => b.allDay - a.allDay || a.s - b.s);
     },
     get(id) { for (const k in months) { const e = months[k].find(x => x.id === id); if (e) return e; } },
