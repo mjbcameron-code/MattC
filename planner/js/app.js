@@ -219,7 +219,7 @@ document.addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.key === 'z' && (!typing || blank)) { e.preventDefault(); undoLast(); return; }
   if (e.target.name === 'text' && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) return e.target.form.requestSubmit();
   if (typing || ui.sheet || e.metaKey || e.ctrlKey || e.altKey) { if (e.key === 'Escape' && e.target.id === 'quick') { ui.adding = false; e.target.blur(); render(); } return; }
-  const k = { n: A.quick, '/': A.search, t: () => ui.tab === 'planner' ? A.pnow() : A.day({ v: 'today' }), p: A.planDay, ArrowLeft: () => ui.tab === 'planner' ? A.pshift({ v: -1 }) : ui.tab === 'daily' && A.shift({ v: -1 }), ArrowRight: () => ui.tab === 'planner' ? A.pshift({ v: 1 }) : ui.tab === 'daily' && A.shift({ v: 1 }), 1: () => go('daily'), 2: () => go('planner'), 3: () => go('journal'), 4: () => go('lists'), 5: () => go('notes'), l: A.lens }[e.key];
+  const k = { n: A.quick, '/': A.search, t: () => ui.tab === 'planner' ? A.pnow() : A.day({ v: 'today' }), p: A.planDay, ArrowLeft: () => ui.tab === 'planner' ? A.pshift({ v: -1 }) : ui.tab === 'daily' && A.shift({ v: -1 }), ArrowRight: () => ui.tab === 'planner' ? A.pshift({ v: 1 }) : ui.tab === 'daily' && A.shift({ v: 1 }), 1: () => go('home', { map: [] }), 2: () => go('daily'), 3: () => go('planner'), 4: () => go('journal'), 5: () => go('lists'), 6: () => go('notes'), l: A.lens }[e.key];
   if (k) { e.preventDefault(); k(); render(); }
 });
 
