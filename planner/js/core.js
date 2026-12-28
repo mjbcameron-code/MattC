@@ -148,6 +148,13 @@
     return out;
   }
 
+  // Is the day realistic? Minutes asked for by the tasks against minutes free of events inside working hours. guess counts tasks with no length, taken as 30.
+  function load(tasks, busy, from, to) {
+    let free = Math.max(0, to - from), end = from;
+    for (const [s, e] of [...busy].sort((a, b) => a[0] - b[0])) { const a = Math.max(s, end), b = Math.min(e, to); if (b > a) free -= b - a; end = Math.max(end, Math.min(e, to)); }
+    return { need: tasks.reduce((n, t) => n + (t.dur || 30), 0), free, guess: tasks.filter(t => !t.dur).length };
+  }
+
   // Side-by-side columns for overlapping timeline blocks: adds col and cols.
   function columns(blocks) {
     const bs = [...blocks].sort((a, b) => a.s - b.s || b.e - a.e); let group = [], end = -1;
@@ -205,11 +212,12 @@
   function score(x, today) {
     const why = []; const add = (n, w) => why.push([n, w]), l = x.due ? D.diff(x.due, today) : null, days = n => `${n} day${n === 1 ? '' : 's'}`;
     if (l != null) { if (l < -21) add(8, `${Math.floor(-l / 7)} weeks past its date`); else if (l < -7) add(26, `${days(-l)} late`); else if (l < 0) add(38, `${days(-l)} late`); else if (l === 0) add(48, 'Due today'); else if (l === 1) add(36, 'Due tomorrow'); else if (l <= 7) add(22, `Due in ${days(l)}`); }
+    if (x.top) add(100, 'You picked this for today'); else if (x.mine && l !== 0) add(44, "In today's plan");
     if (x.sees) { const n = D.diff(x.sees, today); add(40, `You see ${x.to} ${n === 0 ? 'today' : n === 1 ? 'tomorrow' : 'on ' + D.fmt(x.sees, { weekday: 'long' })}`); } else if (x.to) add(16, `Promised to ${x.to}`);
     if (x.aimed) add(34, 'Moves your objective'); if (x.main) add(12, 'Your main priority'); if (x.star) add(14, 'Starred'); if (x.pri) add(x.pri * 9, `${['', 'Low', 'Medium', 'High'][x.pri]} priority`); if (x.doing) add(6, 'Already under way');
     why.sort((a, b) => b[0] - a[0]);
     return { n: why.reduce((n, w) => n + w[0], 0), why: why.slice(0, 2).map(w => w[1]) };
   }
-  const api = { health, score, weather, D, T, H, parse, nextDate, suggest, columns, normEvent, slice, pad };
+  const api = { health, score, weather, D, T, H, parse, nextDate, suggest, load, columns, normEvent, slice, pad };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(this);

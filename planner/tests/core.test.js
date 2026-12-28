@@ -35,6 +35,10 @@ test('habits', () => {
   eq([H.total(w, today), H.met(w, today), H.streak(w, today)], [150, true, 1]);
   eq(H.over({ kind: 'money', target: 20, limit: true, log: { [today]: 25 } }, today), true);
 });
+test('a day fits when its tasks fit between the events', () => {
+  eq(Core.load([{ dur: 60 }, {}], [[570, 630], [600, 660], [1000, 1200]], 540, 1050), { need: 90, free: 370, guess: 1 });
+  eq(Core.load([], [[0, 1440]], 540, 1050), { need: 0, free: 0, guess: 0 }); eq(Core.load([{}], [], 1100, 1050).free, 0);
+});
 test('suggested times avoid events and put priority first', () => {
   eq(suggest([{ id: 'a', dur: 60 }, { id: 'b', pri: 3 }], [[540, 600]], 540, 720), { b: 600, a: 630 });
   eq(suggest([{ id: 'a', dur: 60 }], [], 540, 570), {});

@@ -1,23 +1,14 @@
-// The live links: a synced copy of the action board (Matt's Brain) and meeting notes straight from Otter.
-// A scheduled sync writes S.brain (cards, info, news). Nothing here changes the board: a card ticked here is remembered in S.ticks and stays open there.
-const Brain = {
-  info: () => S.brain.info || {}, all: () => S.brain.cards?.items || [], boards: () => S.brain.cards?.boards || [],
-  get on() { return !!S.brain.cards; },
-  get: id => Brain.all().find(c => c.id === id),
-  ticked: c => !!S.ticks[c.id],
-  open: () => Brain.all().filter(c => !Brain.ticked(c)),
-  board: c => Brain.boards().find(b => b.id === c.board)?.name || '',
-  linked: id => vals('tasks').find(t => t.card === id && !t.done),
-  // Most pressing first: what's due, then promises, then starred.
-  rank: (a, b) => (a.due || '9').localeCompare(b.due || '9') || !!b.to - !!a.to || !!b.star - !!a.star || a.title.localeCompare(b.title),
-  day(d) { const t = D.of(); return Brain.all().filter(c => !c.wait && (d === t ? (c.due && c.due <= t) || c.star : c.due === d)).sort((a, b) => Brain.ticked(a) - Brain.ticked(b) || !!b.to - !!a.to || (b.due || '').localeCompare(a.due || '')); },
+// What Claude's scheduled task keeps up to date: new tasks and updates from meetings (written straight into tasks, with their history in task.log),
+// suggestions it wasn't sure about (inbox), decisions and wins (log), and the brief, changes and forecast (brain).
+const Sync = {
+  info: () => S.brain.info || {}, news: () => S.brain.news?.items || [],
   // Promises to anyone named in a meeting's title.
   names(to, text) { const w = text.toLowerCase().split(/[^\p{L}]+/u); return to.toLowerCase().split(/[^\p{L}]+/u).some(n => n.length > 2 && n !== 'and' && n !== 'the' && w.includes(n)); },
-  owed(text) { return Brain.open().filter(c => c.to && Brain.names(c.to, text)); },
-  // Cards finished on the board finish their planner task too.
-  settle() { const gone = S.brain.cards?.done || []; if (gone.length) vals('tasks').forEach(t => { if (t.card && !t.done && gone.includes(t.card)) Store.put('tasks', t.id, { ...t, done: true, doneAt: new Date().toISOString() }); }); gone.forEach(id => S.ticks[id] && Store.put('ticks', id, null)); },
-  late() { const at = Brain.info().at, day = new Date().getDay(); return !at || Date.now() - new Date(at) > (day === 0 ? 48 : day === 1 ? 72 : day === 6 ? 24 : 20) * 36e5; },
+  owed(text) { return vals('tasks').filter(t => t.to && !t.done && !t.aside && Sync.names(t.to, text)); },
+  late() { const at = Sync.info().at, day = new Date().getDay(); return !at || Date.now() - new Date(at) > (day === 0 ? 48 : day === 1 ? 72 : day === 6 ? 24 : 20) * 36e5; },
 };
+// Areas of life: the branches of the map. A task belongs to the area its list is named after.
+const Areas = { all: () => S.meta.areas?.items || [], of: t => Areas.all().find(a => [t.list, ...(t.tags || [])].some(x => x && x.toLowerCase() === a.name.toLowerCase())) };
 
 const Otter = (() => {
   const SERVER = 'Otter.ai', st = { on: false, err: '' }, got = {}; let mcp = null, listen = () => {};
@@ -51,21 +42,12 @@ const md = s => String(s || '').split('\n').map(l => l.trim()).filter(Boolean).m
 const lead = s => bold(String(s || '').split('\n').find(l => l.trim() && !/^#/.test(l)) || '');
 const stamp = iso => { const d = new Date(iso); return isNaN(d) ? '' : `${low(D.of(d))} ${T.str(d.getHours() * 60 + d.getMinutes())}`; };
 
-function cardRow(c, o = {}) {
-  const on = Brain.ticked(c), l = Brain.linked(c.id), late = c.due && c.due < D.of();
-  return `<li class="task ${on ? 'done' : ''}" data-k="${esc(c.id)}"><button class="tick" role="checkbox" aria-checked="${on}" data-a="cardTick" data-id="${esc(c.id)}" aria-label="Done: ${esc(c.title)}">${I(IC.tick, 15)}</button><button class="body" data-a="card" data-id="${esc(c.id)}"><span class="t">${esc(c.title)}</span><span class="meta">${c.to ? `<b>Promised to ${esc(c.to)}</b>` : ''}${c.due ? `<span class="${late && !on ? 'late' : ''}">${late ? 'Due ' : ''}${relDay(c.due)}</span>` : ''}${o.board === false ? '' : `<span>${esc(Brain.board(c))}</span>`}${c.wait ? '<span>Waiting</span>' : ''}${on ? '<span>Done here, still open on the board</span>' : l ? `<span>In your plan ${low(l.date || D.of())}</span>` : ''}</span></button>${on || l ? '' : btn('cardPlan', 'plus', 'Plan for this day', `data-id="${esc(c.id)}"`)}</li>`;
-}
-const cardList = (cs, o) => `<ul class="tasks cards">${cs.map(c => cardRow(c, o)).join('')}</ul>`;
-const syncLine = () => { const i = Brain.info(), n = Brain.all().filter(Brain.ticked).length; return `<p class="hint sync">${i.at ? `Copied ${stamp(i.at)}${Brain.late() ? ', which is older than it should be' : ''}.` : 'Not copied yet.'}${n ? ` ${plural(n, 'card')} ticked here but still open on the board.` : ''} ${i.trigger && Otter.st.on ? `<button class="link" data-a="syncNow">${ui.syncAt && ui.syncAt > (i.at || '') && Date.now() - new Date(ui.syncAt) < 9e5 ? 'Syncing…' : 'Sync now'}</button>` : ''}</p>`; };
+const syncLine = () => { const i = Sync.info(); return i.at ? `<p class="hint sync">Meetings checked ${stamp(i.at)}${Sync.late() ? ', which is longer ago than it should be' : ''}. ${i.trigger && Otter.st.on ? `<button class="link" data-a="syncNow">${ui.syncAt && ui.syncAt > i.at && Date.now() - new Date(ui.syncAt) < 9e5 ? 'Checking…' : 'Check now'}</button>` : ''}</p>` : ''; };
 
 Object.assign(Section, {
   brief(d) {
-    const b = Brain.info().brief; if (d !== D.of() || !b?.headline) return null;
+    const b = Sync.info().brief; if (d !== D.of() || !b?.headline) return null;
     return `<div class="brief">${b.date === d ? '' : `<small class="hint">From ${low(b.date)}</small>`}<p class="lede">${esc(b.headline)}</p>${ui.more.brief ? md(b.text) : ''}<button class="link" data-a="more" data-v="brief">${ui.more.brief ? 'Show less' : 'Read the full brief'}</button></div>`;
-  },
-  brain(d) {
-    if (!Brain.on) return null; const cs = Brain.day(d); if (!cs.length && d !== D.of()) return null; const n = ui.more.brain ? cs.length : 5;
-    return (cs.length ? cardList(cs.slice(0, n)) : '<p class="hint">Nothing on the board is due.</p>') + `<div class="row">${cs.length > 5 ? `<button class="link" data-a="more" data-v="brain">${ui.more.brain ? 'Show fewer' : `${cs.length - 5} more`}</button>` : ''}<button class="link" data-a="boardList">All ${Brain.open().length} open cards</button></div>` + syncLine();
   },
   meetings(d) {
     const r = Otter.day(d); if (!r || (d !== D.of() && !r.busy && !r.err && !r.rows.length)) return null;
@@ -73,18 +55,13 @@ Object.assign(Section, {
     return r.rows.length ? `<ul class="mtg">${r.rows.map(m => `<li data-k="${esc(m.id)}"><button data-a="meeting" data-id="${esc(m.id)}"><time>${m.time}</time><span><b>${esc(m.title)}</b><small>${lead(m.text)}</small></span>${m.items.length ? `<i>${plural(m.items.length, 'action')}</i>` : ''}</button></li>`).join('')}</ul>` : `<p class="hint">${r.busy ? 'Asking Otter…' : 'No meetings recorded today.'}</p>`;
   },
   news(d) {
-    const n = S.brain.news; if (d !== D.of() || !n) return null; const it = (n.items || []).slice(0, ui.more.news ? 30 : 4), ps = (n.projects || []).slice(0, ui.more.news ? 30 : 4);
-    if (!it.length && !ps.length) return null;
-    return `<ul class="news">${it.map(x => `<li><button data-a="card" data-id="${esc(x.card)}"><b>${esc(x.title)}</b><span>${esc(x.text)}</span><small>${esc(x.source)}</small></button></li>`).join('')}</ul>${ps.length ? `<h3>Claude projects and chats${n.checked ? ` <small class="hint">checked ${low(n.checked)}</small>` : ''}</h3><ul class="news">${ps.map(p => `<li><b>${esc(p.name)}</b><span>${esc(p.text)}</span><small>Updated ${p.at ? ago(p.at).toLowerCase() : ''}</small></li>`).join('')}</ul>` : ''}${(n.items || []).length > 4 || (n.projects || []).length > 4 ? `<button class="link" data-a="more" data-v="news">${ui.more.news ? 'Show less' : 'Show more'}</button>` : ''}`;
+    const n = S.brain.news; if (d !== D.of() || !n) return null; const all = Sync.news(), it = all.slice(0, ui.more.news ? 30 : 4), ps = (n.projects || []).slice(0, ui.more.news ? 30 : 4);
+    const row = x => `<li data-k="${esc(x.id)}" class="${x.undone ? 'undone' : ''}"><button data-a="${x.log ? 'openList' : 'edit'}" data-v="log" data-id="${esc(x.task)}"><b>${esc(x.title)}</b><span>${esc(x.text)}</span><small>${esc(x.source)}</small></button>${x.undone ? '<small class="hint">Undone</small>' : x.id ? `<button class="link" data-a="newsUndo" data-id="${esc(x.id)}" aria-label="Undo: ${esc(x.title)}">Undo</button>` : ''}</li>`;
+    return `${it.length ? `<ul class="news own">${it.map(row).join('')}</ul>` : '<p class="hint">Nothing new from your meetings.</p>'}${ps.length ? `<h3>Claude projects and chats${n.checked ? ` <small class="hint">checked ${low(n.checked)}</small>` : ''}</h3><ul class="news">${ps.map(p => `<li><b>${esc(p.name)}</b><span>${esc(p.text)}</span><small>Updated ${p.at ? ago(p.at).toLowerCase() : ''}</small></li>`).join('')}</ul>` : ''}${all.length > 4 || (n.projects || []).length > 4 ? `<button class="link" data-a="more" data-v="news">${ui.more.news ? 'Show less' : 'Show more'}</button>` : ''}${syncLine()}`;
   },
 });
 const meetingItems = m => m.items.length ? `<h3>Actions</h3><ul class="acts1">${m.items.map((x, i) => `<li><span>${x.who ? `<small>${esc(x.who)}</small>` : ''}${esc(x.text)}</span>${vals('tasks').some(t => t.from === m.id + '|' + i) ? `<small class="hint">Added</small>` : btn('itemTask', 'plus', 'Add as a task', `data-id="${esc(m.id)}" data-i="${i}"`)}</li>`).join('')}</ul>` : '';
 Object.assign(Sheet, {
-  card({ id }) {
-    const c = Brain.get(id), u = Brain.info().url; if (!c) return `<h2>Not on the open list</h2><p>This card is finished, or it was archived on the board.</p>${/^https:\/\//.test(u) ? `<footer><a class="soft" href="${esc(u)}" target="_blank" rel="noopener">Open Matt's Brain</a></footer>` : ''}`;
-    const l = Brain.linked(id), on = Brain.ticked(c);
-    return `<h2>${esc(c.title)}</h2><p class="hint">${[Brain.board(c), c.col, c.due && 'Due ' + low(c.due), c.to && 'Promised to ' + c.to].filter(Boolean).map(esc).join(' · ')}</p>${c.notes ? md(c.notes) : ''}${(c.log || []).length ? `<h3>Latest</h3><ul class="news">${c.log.map(x => `<li><span>${esc(x.text)}</span><small>${esc(x.source)}</small></li>`).join('')}</ul>` : ''}<footer>${on || l ? '' : `<button class="solid" data-a="cardPlan" data-id="${esc(id)}">Add to ${low(ui.day)}</button>`}<button class="soft" data-a="cardTick" data-id="${esc(id)}">${on ? 'Not done after all' : 'Tick off here'}</button>${on ? '' : `<button class="tog" data-a="aimItem" data-id="${esc(id)}" aria-pressed="${Aim.on(id)}">Moves the objective</button>`}${/^https:\/\//.test(u) ? `<a class="soft" href="${esc(u)}" target="_blank" rel="noopener">Open Matt's Brain</a>` : ''}</footer>`;
-  },
   meeting({ id }) {
     const m = Otter.get(id); if (!m) return '<h2>Meeting</h2><p>These notes are no longer loaded.</p>';
     return `<h2>${esc(m.title)}</h2><p class="hint">${relDay(m.date)} ${m.time}${m.len ? ', ' + esc(m.len) : ''}</p>${meetingItems(m)}<h3>Summary</h3>${md(m.text)}<footer>${/^https:\/\//.test(m.url) ? `<a class="soft" href="${esc(m.url)}" target="_blank" rel="noopener">Open in Otter</a>` : ''}</footer>`;
@@ -92,6 +69,6 @@ Object.assign(Sheet, {
 });
 // Shown under an event: what you owe the people in it, and earlier meetings like it.
 function eventContext(e) {
-  if (e.allDay) return ''; const owe = Brain.owed(e.title + ' ' + ((e.with || []).length <= 5 ? e.with.join(' ') : '')), r = Otter.about(e.title), rows = (r?.rows || []).filter(m => m.date < e.from || (m.date === e.from && T.min(m.time) < e.s));
-  return `${owe.length ? `<h3>You owe them</h3>${cardList(owe)}` : ''}${r?.busy ? '<p class="hint">Looking for earlier notes…</p>' : rows.length ? `<h3>Earlier notes that look related</h3><ul class="mtg">${rows.map(m => `<li data-k="${esc(m.id)}"><button data-a="meeting" data-id="${esc(m.id)}"><time>${D.fmt(m.date, { day: 'numeric', month: 'short' })}</time><span><b>${esc(m.title)}</b><small>${lead(m.text)}</small></span></button></li>`).join('')}</ul>` : ''}`;
+  if (e.allDay) return ''; const owe = Sync.owed(e.title + ' ' + ((e.with || []).length <= 5 ? e.with.join(' ') : '')), r = Otter.about(e.title), rows = (r?.rows || []).filter(m => m.date < e.from || (m.date === e.from && T.min(m.time) < e.s));
+  return `${owe.length ? `<h3>You owe them</h3>${taskList(owe, { date: 1 })}` : ''}${r?.busy ? '<p class="hint">Looking for earlier notes…</p>' : rows.length ? `<h3>Earlier notes that look related</h3><ul class="mtg">${rows.map(m => `<li data-k="${esc(m.id)}"><button data-a="meeting" data-id="${esc(m.id)}"><time>${D.fmt(m.date, { day: 'numeric', month: 'short' })}</time><span><b>${esc(m.title)}</b><small>${lead(m.text)}</small></span></button></li>`).join('')}</ul>` : ''}`;
 }

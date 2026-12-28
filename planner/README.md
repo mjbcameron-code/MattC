@@ -12,11 +12,12 @@ devices through a private per-person database and reads Google Calendar.
 | `js/store.js` | Saving and syncing. One document per item |
 | `js/calendar.js` | Google Calendar, read only |
 | `js/views.js` | What each screen shows |
-| `js/brain.js` | Live links: the synced copy of the action board, and meeting notes from Otter |
+| `js/brain.js` | What Claude's scheduled task keeps up to date, and meeting notes from Otter |
+| `js/loop.js` | The daily loop: clear-out, does today fit, close the day |
 | `js/home.js` | The landing page: mind map, focus picks, objectives, mail (Gmail and Outlook, read only) and health |
 | `js/photos.js` | The landing photos: place, credit and colours |
 | `sync/weather.py` | Run by the same scheduled task: a two-week forecast for the town in Settings |
-| `sync/build.py` | Run by a scheduled Claude task: turns the board's data into what the planner reads. Never writes to the board |
+| `sync/move.py` | One-off: turned the old action board into planner tasks |
 | `js/app.js` | What each button, drag and shortcut does |
 | `css/planner.css` | The look. Paper themes are variable blocks at the top |
 
@@ -28,9 +29,14 @@ devices through a private per-person database and reads Google Calendar.
 
 **Tests:** `node tests/core.test.js` for the logic, `node tests/e2e.js` for the page (needs Playwright).
 
-**Live links:** `brain` holds what the sync writes (`cards`, `info`, `news`); the page only reads it. A tick on a board card is kept in `ticks` and does not change the board; it clears once the board shows the card as done. A planner task made from a card keeps the card's id in `card`.
+**Tasks are the one home for work.** Beyond the basics a task can have `due` (its deadline; `date` is the day you'll do it, and `dayOf` picks between them), `to` (promised to), `wait` (someone else's move) and `log` (its history: `{id, at, text, source, by}`). `edited` is stamped on every change you make, so the scheduled task never overrides you.
 
-**Landing page:** `Core.score` decides what pulls hardest and gives the reasons; change the weights there. Dates more than three weeks old count for little. Objectives, the main priority and items that serve them live in `meta/aims`, never on the board.
+**The daily loop** (`js/loop.js`): *Clear-out* walks through late tasks and Claude's suggestions, ten at a time. *Plan your day* covers late tasks and the five undated ones that pull hardest. `dayLoad` compares task lengths with free time in working hours. *Close the day* deals with leftovers and picks the next working day's top three, kept in `days/<date>.top`.
+
+**What the scheduled task writes:** changes to `tasks`; `inbox` (things it wasn't sure about: `kind`, `person`, `board`, and `task` when it thinks that one is finished); `log` (decisions, wins, risks, feedback); and in `brain`: `info` (last run, brief), `news` (each change, with `before` so Undo works), `sweep` (what it has already read) and `weather`.
+Areas of life are in `meta/areas`. `sync/move.py` was the one-off move from the old action board.
+
+**Landing page:** `Core.score` decides what pulls hardest and gives the reasons; change the weights there. Dates more than three weeks old count for little. Objectives, the main priority and items that serve them live in `meta/aims`.
 **Photos:** add a line to `PHOTOS` in `js/photos.js`, then run `sync/photos.py` on the original. `h` sets the accent hue and `g` the glass hue; the whole landing page takes its colours from those two. Only use photos whose place and licence are known.
 **Mail:** only personal, government and work addresses, plus names in the Mail sheet. **Health:** a calendar event titled like `Health steps 8432 sleep 7.5` (Google, or Outlook once switched on), or typed in.
 
@@ -38,4 +44,4 @@ devices through a private per-person database and reads Google Calendar.
 `Core.weather` reads the event titles; add new title styles there and to its test.
 
 **Quick add:** `Call Sam tomorrow 3pm for 30m #work @Clients !!`, also `every weekday`, `fri 2-3:30pm`, `31 jan`, `in 2 weeks`, `someday`.
-**Keys:** `n` new task, `t` today, `p` plan your day, `/` search, `l` lens, `1` to `6` tabs, arrows to turn pages, `Ctrl/Cmd+Z` undo.
+**Keys:** `n` new task, `t` today, `p` plan your day, `c` clear-out, `e` close the day, `/` search, `l` lens, `1` to `6` tabs, arrows to turn pages, `Ctrl/Cmd+Z` undo.

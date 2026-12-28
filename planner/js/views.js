@@ -6,18 +6,18 @@ const vals = c => Object.values(S[c]);
 
 const DEFAULTS = {
   photo: 'day', layout: 'desk', paper: 'charcoal', scene: 'hills', start: 0, from: '09:00', to: '17:30', hideCals: [], hide: [],
-  sections: ['agenda', 'brief', 'journal', 'jotter', 'forecast', 'running', 'brain', 'meetings', 'outstanding', 'tasks', 'news', 'focus', 'habits'],
+  sections: ['agenda', 'brief', 'journal', 'jotter', 'forecast', 'running', 'meetings', 'outstanding', 'tasks', 'news', 'focus', 'habits'],
   intents: [{ id: 'hol', name: 'Holiday', c: 1 }, { id: 'focus', name: 'Deep work', c: 2 }, { id: 'travel', name: 'Travel', c: 3 }, { id: 'dead', name: 'Deadline', c: 4 }, { id: 'rest', name: 'Rest', c: 5 }],
 };
 const cfg = () => {
   const c = { ...DEFAULTS, ...S.meta.settings };
   const sections = [...c.sections]; // new sections slot into saved orders after their default neighbour
   DEFAULTS.sections.forEach((k, i, a) => { if (!sections.includes(k)) sections.splice(sections.indexOf(a[i - 1]) + 1, 0, k); });
-  return { ...c, sections };
+  return { ...c, sections: sections.filter(k => SECTION[k]) };
 };
 // Calendars to leave out right now: the hidden ones, or all but one while soloing.
 const hid = () => ui.solo ? Cal.st.cals.map(c => c.id).filter(id => id !== ui.solo) : cfg().hideCals;
-const SECTION = { agenda: 'Agenda', outstanding: 'Outstanding', tasks: 'To do', focus: 'Focus', habits: 'Habits', journal: 'Journal', jotter: 'Jotter', running: 'Running today', forecast: 'Forecast', brief: 'Morning brief', brain: "Matt's Brain", meetings: 'Meeting notes', news: "What's changed" };
+const SECTION = { agenda: 'Agenda', outstanding: 'Outstanding', tasks: 'To do', focus: 'Focus', habits: 'Habits', journal: 'Journal', jotter: 'Jotter', running: 'Running today', forecast: 'Forecast', brief: 'Morning brief', meetings: 'Meeting notes', news: "What's changed" };
 const PAPERS = { charcoal: 'Charcoal', foolscap: 'Foolscap', ledger: 'Ledger', manila: 'Manila', blueprint: 'Blueprint' };
 const PRI = ['None', 'Low', 'Medium', 'High'];
 
@@ -39,14 +39,18 @@ const DOCK = { // solid tab icons
 const btn = (a, icon, label, more = '') => `<button class="icon" data-a="${a}" aria-label="${label}" title="${label}" ${more}>${I(IC[icon])}</button>`;
 const seg = (a, opts, cur, label) => `<div class="seg" role="group" aria-label="${label}">${opts.map(([v, n]) => `<button data-a="${a}" data-v="${v}" aria-pressed="${v === cur}">${n}</button>`).join('')}</div>`;
 
+// The day a task sits on: the one you chose for it or, until you choose, its deadline.
+const dayOf = t => t.date || t.due || null;
+const LOGS = { decision: 'Decision', win: 'Win', risk: 'Risk', feedback: 'Feedback' };
+
 // ---------- queries ----------
 const byOrder = (a, b) => (a.time ? 0 : 1) - (b.time ? 0 : 1) || (a.time || '').localeCompare(b.time || '') || (a.order || 0) - (b.order || 0);
 const Q = {
-  day: d => vals('tasks').filter(t => t.date === d && !t.aside).sort(byOrder),
-  overdue: () => vals('tasks').filter(t => !t.done && !t.aside && t.date && t.date < D.of()).sort((a, b) => a.date.localeCompare(b.date) || byOrder(a, b)),
-  loose: () => vals('tasks').filter(t => !t.done && !t.aside && !t.date).sort(byOrder),
+  day: d => vals('tasks').filter(t => dayOf(t) === d && !t.aside).sort(byOrder),
+  overdue: () => vals('tasks').filter(t => !t.done && !t.aside && dayOf(t) && dayOf(t) < D.of()).sort((a, b) => dayOf(a).localeCompare(dayOf(b)) || byOrder(a, b)),
+  loose: () => vals('tasks').filter(t => !t.done && !t.aside && !dayOf(t) && !t.wait).sort(byOrder),
   aside: () => vals('tasks').filter(t => !t.done && t.aside).sort(byOrder),
-  lists: () => [...new Set(vals('tasks').map(t => t.list).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+  lists: () => [...new Set([...Areas.all().map(a => a.name), ...vals('tasks').filter(t => !t.done).map(t => t.list).filter(Boolean).sort((a, b) => a.localeCompare(b))])],
   tags: () => [...new Set(vals('tasks').flatMap(t => t.tags || []))].sort(),
   books: () => [...new Set(vals('notes').map(n => n.book).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
   events: d => Cal.on(d, hid()),
@@ -62,7 +66,8 @@ const low = d => relDay(d).replace(/^(Today|Tomorrow|Yesterday)$/, w => w.toLowe
 const tick = t => `<button class="tick" role="checkbox" aria-checked="${!!t.done}" data-a="toggle" data-id="${esc(t.id)}" aria-label="Done: ${esc(t.title)}">${I(IC.tick, 15)}</button>`;
 function taskRow(t, o = {}) {
   const meta = [
-    when(t) && `<b>${when(t)}</b>`, o.date && t.date && `<span class="${!t.done && t.date < D.of() ? 'late' : ''}">${relDay(t.date)}</span>`,
+    when(t) && `<b>${when(t)}</b>`, t.to && `<b>Promised to ${esc(t.to)}</b>`, t.wait && '<span>Waiting on others</span>',
+    o.date && dayOf(t) && `<span class="${!t.done && dayOf(t) < D.of() ? 'late' : ''}">${t.date ? '' : 'Due '}${t.date ? relDay(t.date) : low(t.due)}</span>`, t.date && t.due && t.due !== t.date && !t.done && `<span class="${t.due < D.of() ? 'late' : ''}">Due ${low(t.due)}</span>`,
     t.repeat && `<span title="Repeats ${t.repeat}">${I(IC.repeat, 13)}<span class="sr">Repeats ${t.repeat}</span></span>`, t.list && `<span>${esc(t.list)}</span>`, ...(t.tags || []).map(x => `<span class="tag">#${esc(x)}</span>`),
     t.noteId && S.notes[t.noteId] && !o.note && `<span>${I(IC.notes, 13)} ${esc(S.notes[t.noteId].title || 'Note')}</span>`,
   ].filter(Boolean).join('');
@@ -71,7 +76,7 @@ function taskRow(t, o = {}) {
   return `<li class="task ${t.done ? 'done' : ''}" data-k="${esc(t.id)}" data-row="${esc(t.id)}">
     <span class="grip" data-grip="${esc(t.id)}" aria-hidden="true">${I(IC.grip, 16)}</span>${tick(t)}
     <button class="body" data-a="edit" data-id="${esc(t.id)}"><span class="t">${t.pri ? `<i class="pri p${t.pri}" title="${PRI[t.pri]} priority">${'!'.repeat(t.pri)}</i>` : ''}${esc(t.title)}</span>${meta ? `<span class="meta">${meta}</span>` : ''}</button>
-    ${!t.done && t.date !== tmr ? btn('tomorrow', 'later', 'Move to tomorrow', `data-id="${esc(t.id)}"`) : ''}${subs}</li>`;
+    ${!t.done && dayOf(t) !== tmr ? btn('tomorrow', 'later', 'Move to tomorrow', `data-id="${esc(t.id)}"`) : ''}${subs}</li>`;
 }
 const taskList = (ts, o, drop = '') => `<ul class="tasks" ${drop}>${ts.map(t => taskRow(t, o)).join('')}</ul>`;
 const isPast = (e, d) => d < D.of() || (d === D.of() && !e.allDay && e.e <= nowMin());
@@ -109,11 +114,11 @@ const Section = {
   jotter: d => `<textarea id="jot-${d}" class="jot" data-i="jot" data-id="jot-${d}" rows="2" placeholder="Jot something down…" aria-label="Jotter">${esc(S.notes['jot-' + d]?.body)}</textarea>`,
   outstanding(d) {
     if (d !== D.of()) return null; const o = Q.overdue(); if (!o.length) return null;
-    return taskList(o.slice(0, 6), { date: 1 }) + (o.length > 6 ? `<button class="link" data-a="openList" data-v="overdue">See all ${o.length}</button> ` : '') + '<button class="link" data-a="planDay">Sort these out</button>';
+    return taskList(o.slice(0, 6), { date: 1 }) + (o.length > 6 ? `<button class="link" data-a="openList" data-v="overdue">See all ${o.length}</button> ` : '') + '<button class="link" data-a="clearOut">Sort these out</button>';
   },
   tasks(d) {
     const desk = cfg().layout === 'desk', ts = Q.day(d).filter(t => desk || !t.time), open = ts.filter(t => !t.done), done = ts.filter(t => t.done);
-    return taskList([...open, ...done], {}, `data-drop-day="${d}" data-drop-tray="${d}"`) + (ts.length ? '' : `<p class="hint">${d < D.of() ? 'Nothing was written here.' : 'No tasks for this day.'}</p>`) + `<button class="ghostrow" data-a="quick"><i></i><span>Add a task</span></button>`;
+    return taskList([...open, ...done], {}, `data-drop-day="${d}" data-drop-tray="${d}"`) + (ts.length ? '' : `<p class="hint">${d < D.of() ? 'Nothing was written here.' : 'No tasks for this day.'}</p>`) + loadLine(d) + `<button class="ghostrow" data-a="quick"><i></i><span>Add a task</span></button>`;
   },
   focus: d => `<div class="focus">${[['am', 'Morning'], ['pm', 'Afternoon'], ['eve', 'Evening']].map(([k, n]) => `<label><span>${n}</span><input id="f-${k}-${d}" data-c="focus" data-day="${d}" data-v="${k}" value="${esc(S.days[d]?.[k])}" placeholder="What matters?" autocomplete="off"></label>`).join('')}</div>`,
   habits(d) {
@@ -180,7 +185,7 @@ function Daily() {
   else {
     const secs = c.sections.filter(k => !c.hide.includes(k)).filter(k => k !== 'running').map(k => [k, Section[k](d)]).filter(x => x[1] != null);
     const html = ([k, h]) => { const n = k === 'outstanding' ? Q.overdue().length : k === 'tasks' ? Q.day(d).filter(t => !t.done && !t.time).length : 0; return `<section class="s-${k}" data-k="${k}"><h2>${SECTION[k]}${n ? ` <small>${n}</small>` : ''}</h2>${h}</section>`; };
-    const left = secs.filter(([k]) => ['agenda', 'brief', 'brain', 'meetings', 'outstanding', 'tasks'].includes(k)), right = secs.filter(x => !left.includes(x));
+    const left = secs.filter(([k]) => ['agenda', 'brief', 'meetings', 'outstanding', 'tasks'].includes(k)), right = secs.filter(x => !left.includes(x));
     body = gaz ? `<p class="lead">${headline(d)}</p><div class="cols">${secs.map(html).join('')}</div>` : `<div class="spread"><div class="leaf">${left.map(html).join('')}</div><div class="leaf">${right.map(html).join('')}</div></div>`;
   }
   return `<article class="daily ${gaz ? 'gaz' : ''}" data-swipe>${nav}${strip(d)}<div class="sheet">${head}${body}${c.scene === 'blank' || desk ? '' : scene(d)}</div></article>`;
@@ -288,23 +293,23 @@ const TEMPLATES = [
 ];
 
 // ---------- lists ----------
-const LISTS = { overdue: ['Outstanding', Q.overdue], loose: ['Unscheduled', Q.loose], upcoming: ['Upcoming', () => vals('tasks').filter(t => !t.done && !t.aside && t.date >= D.of()).sort((a, b) => a.date.localeCompare(b.date) || byOrder(a, b))], aside: ['Set aside', Q.aside], done: ['Done', () => vals('tasks').filter(t => t.done).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || '')).slice(0, 200)] };
+const LISTS = { overdue: ['Outstanding', Q.overdue], loose: ['Unscheduled', Q.loose], upcoming: ['Upcoming', () => vals('tasks').filter(t => !t.done && !t.aside && dayOf(t) >= D.of()).sort((a, b) => dayOf(a).localeCompare(dayOf(b)) || byOrder(a, b))], to: ['Promised', () => vals('tasks').filter(t => !t.done && !t.aside && t.to).sort((a, b) => (dayOf(a) || '9').localeCompare(dayOf(b) || '9'))], wait: ['Waiting on others', () => vals('tasks').filter(t => !t.done && !t.aside && t.wait).sort((a, b) => (dayOf(a) || '9').localeCompare(dayOf(b) || '9'))], aside: ['Set aside', Q.aside], done: ['Done', () => vals('tasks').filter(t => t.done).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || '')).slice(0, 200)], log: ['Decisions and wins', () => vals('log').sort((a, b) => (b.at || '').localeCompare(a.at || ''))] };
 function listItems(k) {
-  if (k[0] === '~') return Brain.open().filter(c => k === '~' || c.board === k.slice(1)).sort(Brain.rank);
   if (LISTS[k]) return LISTS[k][1]();
-  const v = k.slice(1); return vals('tasks').filter(t => !t.done && (k[0] === '#' ? (t.tags || []).includes(v) : t.list === v)).sort((a, b) => (a.date || '9').localeCompare(b.date || '9') || byOrder(a, b));
+  const v = k.slice(1); return vals('tasks').filter(t => !t.done && (k[0] === '#' ? (t.tags || []).includes(v) : t.list === v)).sort((a, b) => (dayOf(a) || '9').localeCompare(dayOf(b) || '9') || byOrder(a, b));
 }
 function Lists() {
-  const cur = ui.list, ts = listItems(cur), name = LISTS[cur]?.[0] || (cur === '~' ? "Matt's Brain" : cur[0] === '~' ? Brain.boards().find(b => b.id === cur.slice(1))?.name || 'Board' : cur[0] === '#' ? cur : cur.slice(1));
-  const link = (k, n) => `<button data-a="openList" data-v="${esc(k)}" aria-current="${k === cur}">${esc(n)}${k === 'done' ? '' : `<small>${listItems(k).length || ''}</small>`}</button>`;
+  const cur = ui.list, ts = listItems(cur), name = LISTS[cur]?.[0] || (cur[0] === '#' ? cur : cur.slice(1));
+  const link = (k, n) => `<button data-a="openList" data-v="${esc(k)}" aria-current="${k === cur}">${esc(n)}${k === 'done' || k === 'log' ? '' : `<small>${listItems(k).length || ''}</small>`}</button>`;
   let body;
   if (cur === 'overdue') {
-    const g = [['Yesterday', 1, 1], ['Earlier this week', 2, 7], ['This past month', 8, 31], ['Older', 32, 1e9]].map(([n, a, b]) => [n, ts.filter(t => { const x = D.diff(D.of(), t.date); return x >= a && x <= b; })]).filter(x => x[1].length);
+    const g = [['Yesterday', 1, 1], ['Earlier this week', 2, 7], ['This past month', 8, 31], ['Older', 32, 1e9]].map(([n, a, b]) => [n, ts.filter(t => { const x = D.diff(D.of(), dayOf(t)); return x >= a && x <= b; })]).filter(x => x[1].length);
     body = g.map(([n, x]) => `<section data-k="${n}"><h2>${n} <small>${x.length}</small></h2>${taskList(x, { date: 1 })}</section>`).join('');
-  } else if (cur[0] === '~') { const g = [['Overdue', c => !c.wait && c.due && c.due < D.of()], ['Coming up', c => !c.wait && c.due >= D.of()], ['No date', c => !c.wait && !c.due], ['Waiting on others', c => c.wait]]; body = g.map(([n, f]) => [n, ts.filter(f)]).filter(x => x[1].length).map(([n, x]) => `<section data-k="${n}"><h2>${n} <small>${x.length}</small></h2>${cardList(x, { board: cur === '~' })}</section>`).join('') + syncLine(); }
+  } else if (cur === 'log') body = `<ul class="news log">${ts.map(x => `<li data-k="${esc(x.id)}"><b>${esc(x.text)}</b><small>${[LOGS[x.kind] || 'Note', relDay(x.date), x.list, x.source].filter(Boolean).map(esc).join(' · ')}</small>${btn('delLog', 'bin', 'Delete', `data-id="${esc(x.id)}"`)}</li>`).join('')}</ul>`;
+  else if (cur[0] === '@') body = [['Overdue', t => !t.wait && dayOf(t) && dayOf(t) < D.of()], ['Coming up', t => !t.wait && dayOf(t) >= D.of()], ['No date', t => !t.wait && !dayOf(t) && !t.aside], ['Waiting on others', t => t.wait && !t.aside], ['Set aside', t => t.aside]].map(([n, f]) => [n, ts.filter(f)]).filter(x => x[1].length).map(([n, x]) => `<section data-k="${n}"><h2>${n} <small>${x.length}</small></h2>${taskList(x, { date: 1 })}</section>`).join('');
   else body = taskList(ts, { date: 1 });
-  const none = { overdue: 'Nothing has slipped. Lovely.', loose: 'Every task has a home.', upcoming: 'Nothing ahead yet.', aside: 'Nothing set aside. Use it for "not now" without the guilt.', done: 'Finished tasks land here.' }[cur] || 'Nothing open here.';
-  return `<article class="lists"><nav class="side" aria-label="Lists"><h1 class="cap">Lists</h1>${link('overdue', 'Outstanding')}<h2>Smart lists</h2>${Object.entries(LISTS).filter(([k]) => k !== 'overdue').map(([k, v]) => link(k, v[0])).join('')}${Brain.on ? `<h2>Matt's Brain</h2>${link('~', 'All open')}${Brain.boards().map(b => link('~' + b.id, b.name)).join('')}` : ''}${Q.lists().length ? '<h2>Lists</h2>' + Q.lists().map(l => link('@' + l, l)).join('') : ''}${Q.tags().length ? '<h2>Tags</h2>' + Q.tags().map(t => link('#' + t, '#' + t)).join('') : ''}</nav><div class="main"><header class="ptitle"><h1>${esc(name)}</h1></header>${body}${ts.length ? '' : `<p class="hint">${none}</p>`}${cur === 'overdue' && ts.length ? '<button class="solid" data-a="planDay">Sort these out one by one</button>' : ''}</div></article>`;
+  const none = { overdue: 'Nothing has slipped. Lovely.', loose: 'Every task has a home.', upcoming: 'Nothing ahead yet.', aside: 'Nothing set aside. Use it for "not now" without the guilt.', done: 'Finished tasks land here.', to: 'Nothing promised to anyone.', wait: 'Nobody owes you anything.', log: 'Decisions, wins, risks and feedback from your meetings land here.' }[cur] || 'Nothing open here.';
+  return `<article class="lists"><nav class="side" aria-label="Lists"><h1 class="cap">Lists</h1>${link('overdue', 'Outstanding')}<h2>Smart lists</h2>${Object.entries(LISTS).filter(([k]) => k !== 'overdue').map(([k, v]) => link(k, v[0])).join('')}${Q.lists().length ? '<h2>Lists</h2>' + Q.lists().map(l => link('@' + l, l)).join('') : ''}${Q.tags().length ? '<h2>Tags</h2>' + Q.tags().map(t => link('#' + t, '#' + t)).join('') : ''}</nav><div class="main"><header class="ptitle"><h1>${esc(name)}</h1></header>${body}${ts.length ? '' : `<p class="hint">${none}</p>`}${cur === 'overdue' && ts.length ? '<button class="solid" data-a="clearOut">Sort these out one by one</button>' : ''}</div></article>`;
 }
 
 // ---------- notes ----------
@@ -354,13 +359,14 @@ const Sheet = {
     const c = cfg(), tg = (k, ic, l) => `<button class="tog" data-a="flip" data-v="${k}" aria-pressed="${!c.hide.includes(k)}">${I(IC[ic], 18)} ${l}</button>`, act = (a, ic, l) => `<button data-a="${a}">${I(IC[ic], 24)}<span>${l}</span></button>`;
     return `<div class="lhead">${Lens(96)}<div><h2>Lens</h2><p class="hint">One ribbon per calendar. The fat ones still have something on today.</p></div></div><div class="row">${Cal.st.cals.length ? `<button class="tog" data-a="soloMode" aria-pressed="${!!(ui.sheet.solo || ui.solo)}">Solo</button>` : ''}${tg('tasks', 'lists', 'To do')}${tg('habits', 'repeat', 'Habits')}</div>
       ${Cal.st.cals.length ? `<p class="hint">${ui.sheet.solo || ui.solo ? 'Tap a calendar to see only that one.' : 'Tap a calendar to show or hide it.'}</p><div class="cals">${Cal.plain().map(x => { const i = Cal.st.cals.indexOf(x); const m = leftToday(x.id); return `<button class="h${i % 8}" data-a="calTap" data-id="${esc(x.id)}" aria-pressed="${!hid().includes(x.id)}"><i></i><span>${esc(x.name)}</span><small>${m ? T.dur(m) : '–'}</small></button>`; }).join('')}</div>` : `<p class="hint">${esc(Cal.st.err || (Cal.available ? 'Loading your calendars…' : 'Your calendars show up here when you open this in Claude.'))}${Cal.st.err ? ' <button class="link" data-a="calRetry">Try again</button>' : ''}</p>`}
-      <div class="acts">${act('planDay', 'inbox', 'Plan your day')}${act('planSuggest', 'clock', 'Suggest times')}${act('hear', 'speak', 'Hear summary')}${act('copyDay', 'copy', 'Copy day')}${act('search', 'search', 'Search')}${act('settings', 'cog', 'Settings')}</div>`;
+      <div class="acts">${act('planDay', 'inbox', 'Plan your day')}${act('clearOut', 'bin', 'Clear-out')}${act('shutDay', 'tick', 'Close the day')}${act('planSuggest', 'clock', 'Suggest times')}${act('hear', 'speak', 'Hear summary')}${act('copyDay', 'copy', 'Copy day')}${act('search', 'search', 'Search')}${act('settings', 'cog', 'Settings')}</div>`;
   },
   task({ d, isNew }) {
     return `<h2>${isNew ? 'New task' : 'Edit task'}</h2><form data-s="task">${inp('title', d.title, 'text', 'placeholder="What needs doing?" aria-label="Task" class="big" required')}
-      <div class="two">${field('Date', inp('date', d.date, 'date'))}${field('Time', inp('time', d.time, 'time'))}${field('Minutes', inp('dur', d.dur, 'number', 'min="5" max="1440" step="5" inputmode="numeric"'))}${field('Priority', sel('pri', PRI.map((x, i) => [i, x]), d.pri || 0))}${field('Repeats', sel('repeat', [['', 'Never'], ['daily', 'Daily'], ['weekdays', 'Weekdays'], ['weekly', 'Weekly'], ['fortnightly', 'Fortnightly'], ['monthly', 'Monthly'], ['yearly', 'Yearly']], d.repeat))}${field('List', inp('list', d.list, 'text', 'list="ls" placeholder="None"'))}</div><datalist id="ls">${Q.lists().map(l => `<option value="${esc(l)}">`).join('')}</datalist>
+      ${(d.log || []).length ? `<h3>Updates</h3><ul class="news">${d.log.slice(-6).reverse().map(x => `<li><span>${esc(x.text)}</span><small>${[x.source || (x.by === 'me' ? 'You' : 'Claude'), x.at && !x.source && ago(x.at).toLowerCase()].filter(Boolean).map(esc).join(', ')}</small></li>`).join('')}</ul>` : ''}${isNew ? '' : inp('upd', d.upd, 'text', 'placeholder="Add an update" aria-label="Add an update"')}
+      <div class="two">${field('Do it on', inp('date', d.date, 'date'))}${field('Due by', inp('due', d.due, 'date'))}${field('Time', inp('time', d.time, 'time'))}${field('Minutes', inp('dur', d.dur, 'number', 'min="5" max="1440" step="5" inputmode="numeric"'))}${field('Priority', sel('pri', PRI.map((x, i) => [i, x]), d.pri || 0))}${field('Repeats', sel('repeat', [['', 'Never'], ['daily', 'Daily'], ['weekdays', 'Weekdays'], ['weekly', 'Weekly'], ['fortnightly', 'Fortnightly'], ['monthly', 'Monthly'], ['yearly', 'Yearly']], d.repeat))}${field('List', inp('list', d.list, 'text', 'list="ls" placeholder="None"'))}${field('Promised to', inp('to', d.to, 'text', 'placeholder="Nobody"'))}${field('Whose move', sel('wait', [['', 'Mine'], ['1', 'Waiting on someone']], d.wait))}</div><datalist id="ls">${Q.lists().map(l => `<option value="${esc(l)}">`).join('')}</datalist>
       ${field('Tags', inp('tags', d.tags, 'text', 'placeholder="work home"'))}${field('Subtasks, one per line', `<textarea id="d-subs" data-d="subs" rows="3">${esc(d.subs)}</textarea>`)}${field('Notes', `<textarea id="d-notes" data-d="notes" rows="3">${esc(d.notes)}</textarea>`)}
-      <footer>${isNew ? '' : `<button type="button" class="soft warn" data-a="delTask" data-id="${esc(d.id)}">Delete</button><button type="button" class="soft" data-a="asideTask" data-id="${esc(d.id)}">${S.tasks[d.id]?.aside ? 'Bring back' : 'Set aside'}</button>`}<span class="gap"></span><button class="solid">Save</button></footer></form>`;
+      <footer>${isNew ? '' : `<button type="button" class="soft warn" data-a="delTask" data-id="${esc(d.id)}">Delete</button><button type="button" class="soft" data-a="asideTask" data-id="${esc(d.id)}">${S.tasks[d.id]?.aside ? 'Bring back' : 'Set aside'}</button><button type="button" class="tog" data-a="aimItem" data-id="${esc(d.id)}" aria-pressed="${Aim.on(d.id)}">Moves the objective</button>`}<span class="gap"></span><button class="solid">Save</button></footer></form>`;
   },
   event({ id }) {
     const e = Cal.get(id); if (!e) return '<h2>Event</h2><p>This event is no longer loaded.</p>';
@@ -379,26 +385,17 @@ const Sheet = {
     const h = S.habits[id]; if (!h) return '';
     return `<h2>${esc(h.name)}</h2><p>${relDay(day)}</p><form data-s="hlog">${h.kind === 'check' ? '' : field({ time: 'Minutes', money: 'Pounds', rating: 'Rating' }[h.kind] || h.unit || 'Amount', inp('v', d.v, 'number', 'min="0" step="any" inputmode="decimal" class="big"'))}<footer><button type="button" class="soft" data-a="editHabit" data-id="${esc(id)}">Edit habit</button><button type="button" class="soft" data-a="habitSkip" data-id="${esc(id)}" data-day="${day}">${(h.log || {})[day] === 's' ? 'Undo skip' : 'Skip this day'}</button><span class="gap"></span>${h.kind === 'check' ? '' : '<button class="solid">Save</button>'}</footer></form>`;
   },
-  plan({ ids, at }) {
-    const left = ids.slice(at).filter(i => S.tasks[i] && !S.tasks[i].done), t = left[0] && S.tasks[left[0]], today = D.of();
-    if (!t) {
-      const n = Q.day(today).filter(x => !x.done), un = n.filter(x => !x.time).length;
-      return `<h2>${ids.length ? "That's the lot" : 'Nothing to sort out'}</h2><p>${plural(n.length, 'task')} on today’s page, ${plural(Q.events(today).filter(e => !e.allDay).length, 'event')} in the calendar.</p><ul class="mini">${n.map(x => `<li>${x.time ? `<b>${x.time}</b> ` : ''}${esc(x.title)}</li>`).join('')}</ul><footer>${un ? '<button class="solid" data-a="planSuggest">Pencil in some times</button>' : ''}<button class="soft" data-a="close">Done</button></footer>`;
-    }
-    const why = t.aside ? 'Set aside' : !t.date ? 'Unscheduled' : `Was due ${low(t.date)}`, i = ids.indexOf(t.id);
-    const b = (v, n, c = 'soft') => `<button class="${c}" data-a="planDo" data-id="${esc(t.id)}" data-v="${v}">${n}</button>`;
-    return `<h2>Plan your day</h2><div class="prog"><i style="width:${i / ids.length * 100}%"></i></div><p class="hint">${i + 1} of ${ids.length}. ${why}${t.list ? ', ' + esc(t.list) : ''}</p><p class="pcard">${esc(t.title)}</p><div class="picks">${b('today', 'Today', 'solid')}${b('tomorrow', 'Tomorrow')}${b('next', 'Next week')}${b('aside', t.aside ? 'Leave aside' : 'Set aside')}${b('done', 'Already done')}${b('bin', 'Delete')}</div>${field('Or pick a date', `<input id="pdate" type="date" data-c="planDate" data-id="${esc(t.id)}">`)}<footer><button class="soft" data-a="planDo" data-id="${esc(t.id)}" data-v="skip">Skip for now</button></footer>`;
-  },
   search({ q }) {
     const s = q.trim().toLowerCase(), hit = x => x.toLowerCase().includes(s);
-    const ts = s ? vals('tasks').filter(t => hit(t.title + ' ' + (t.notes || '') + ' ' + (t.list || '') + ' ' + (t.tags || []).map(x => '#' + x).join(' '))).slice(0, 30) : [], ns = s ? vals('notes').filter(n => hit(n.title + ' ' + n.body)).slice(0, 15) : [], cs = s ? Brain.open().filter(c => hit(c.title + ' ' + (c.notes || '') + ' ' + (c.to || ''))).slice(0, 20) : [], js = s ? vals('journal').filter(j => hit(j.text)).slice(0, 15) : [];
-    return `<h2>Search</h2><input id="q" type="search" data-i="q" value="${esc(q)}" class="big" placeholder="Tasks, board, notes, journal" aria-label="Search everything">${ts.length ? `<h3>Tasks</h3>${taskList(ts, { date: 1 })}` : ''}${cs.length ? `<h3>Matt's Brain</h3>${cardList(cs)}` : ''}${ns.length ? `<h3>Notes</h3><ul class="found">${ns.map(n => `<li><button data-a="note" data-id="${esc(n.id)}"><b>${esc(n.title || 'Untitled')}</b> ${esc((n.body || '').slice(0, 80))}</button></li>`).join('')}</ul>` : ''}${js.length ? `<h3>Journal</h3><ul class="found">${js.map(j => `<li><button data-a="day" data-v="${j.date}"><b>${relDay(j.date)}</b> ${esc(j.text.slice(0, 90))}</button></li>`).join('')}</ul>` : ''}${s && !ts.length && !ns.length && !js.length && !cs.length ? '<p class="hint">Nothing found.</p>' : ''}`;
+    const ts = s ? vals('tasks').filter(t => hit(t.title + ' ' + (t.notes || '') + ' ' + (t.list || '') + ' ' + (t.to || '') + ' ' + (t.tags || []).map(x => '#' + x).join(' '))).slice(0, 30) : [], ns = s ? vals('notes').filter(n => hit(n.title + ' ' + n.body)).slice(0, 15) : [], ls = s ? vals('log').filter(x => hit(x.text)).slice(0, 15) : [], js = s ? vals('journal').filter(j => hit(j.text)).slice(0, 15) : [];
+    return `<h2>Search</h2><input id="q" type="search" data-i="q" value="${esc(q)}" class="big" placeholder="Tasks, notes, journal, decisions" aria-label="Search everything">${ts.length ? `<h3>Tasks</h3>${taskList(ts, { date: 1 })}` : ''}${ls.length ? `<h3>Decisions and wins</h3><ul class="found">${ls.map(x => `<li><button data-a="openList" data-v="log"><b>${LOGS[x.kind] || 'Note'}</b> ${esc(x.text)}</button></li>`).join('')}</ul>` : ''}${ns.length ? `<h3>Notes</h3><ul class="found">${ns.map(n => `<li><button data-a="note" data-id="${esc(n.id)}"><b>${esc(n.title || 'Untitled')}</b> ${esc((n.body || '').slice(0, 80))}</button></li>`).join('')}</ul>` : ''}${js.length ? `<h3>Journal</h3><ul class="found">${js.map(j => `<li><button data-a="day" data-v="${j.date}"><b>${relDay(j.date)}</b> ${esc(j.text.slice(0, 90))}</button></li>`).join('')}</ul>` : ''}${s && !ts.length && !ns.length && !js.length && !ls.length ? '<p class="hint">Nothing found.</p>' : ''}`;
   },
   settings({ d }) {
     const c = cfg(), opt = (k, o) => seg('set', o.map(([v, n]) => [k + ':' + v, n]), k + ':' + c[k], k);
     return `<h2>Settings</h2><h3>Daily design</h3>${opt('layout', [['desk', 'Desk'], ['page', 'Page'], ['gazette', 'Gazette']])}<h3>Paper</h3><div class="papers">${Object.entries(PAPERS).map(([k, n]) => `<button data-a="set" data-v="paper:${k}" data-paper="${k}" aria-pressed="${c.paper === k}">${n}</button>`).join('')}</div><h3>Home photo</h3>${opt('photo', [['day', 'New each day'], ['hour', 'Each hour'], ['stay', 'Keep this one'], ['off', 'None']])}<h3>Weather for</h3>${field('Your town, with its country', `<input id="town" data-c="setv" data-v="town" value="${esc(c.town || S.brain.weather?.place)}" placeholder="Leeds, GB" autocomplete="off">`)}<p class="hint">A new town shows after the next sync.</p><h3>Scenery</h3>${opt('scene', [['hills', 'Paper hills'], ['blank', 'Blank']])}
       <h3>Daily sections</h3><ul class="secs">${c.sections.map((k, i) => `<li data-k="${k}"><label><input type="checkbox" data-c="section" data-v="${k}" ${c.hide.includes(k) ? '' : 'checked'}> ${SECTION[k]}</label>${i ? btn('secUp', 'prev', 'Move ' + SECTION[k] + ' up', `data-v="${k}"`) : ''}</li>`).join('')}</ul>
       <h3>Working hours</h3><div class="two">${field('From', `<input id="s-from" type="time" data-c="setv" data-v="from" value="${c.from}">`)}${field('To', `<input id="s-to" type="time" data-c="setv" data-v="to" value="${c.to}">`)}</div><h3>Week starts</h3>${opt('start', [[0, 'Monday'], [6, 'Sunday']])}
+      <h3>Areas of life</h3><p class="hint">The branches on your map, up to six. Renaming one renames its list too.</p><div class="two">${[...Areas.all(), ...(Areas.all().length < 6 ? [{ id: '', name: '' }] : [])].map(a => `<input id="ar-${esc(a.id)}" data-c="area" data-v="${esc(a.id)}" value="${esc(a.name)}" placeholder="Add an area" aria-label="${a.id ? 'Area' : 'Add an area'}">`).join('')}</div>${/^https:\/\//.test(Sync.info().url) ? `<p class="hint">Your old board is kept as it was on the day you moved. <a href="${esc(Sync.info().url)}" target="_blank" rel="noopener">Open it</a></p>` : ''}
       <h3>Highlight names</h3><div class="two">${c.intents.map(i => `<label class="f"><span class="mark i${i.c}">${esc(i.name)}</span><input id="in-${i.id}" data-c="intent" data-v="${i.id}" value="${esc(i.name)}"></label>`).join('')}</div>
       <h3>Calendars</h3>${Cal.st.cals.length ? `<ul class="secs">${Cal.plain().map(x => [x, Cal.st.cals.indexOf(x)]).map(([x, i]) => `<li><label><input type="checkbox" data-c="cal" data-v="${esc(x.id)}" ${c.hideCals.includes(x.id) ? '' : 'checked'}> <i class="sw h${i % 8}"></i>${esc(x.name)}</label></li>`).join('')}</ul>${field('Forecast comes from', `<select id="s-wx" data-c="setv" data-v="wxCal"><option value="" ${c.wxCal ? '' : 'selected'}>Find it for me${!c.wxCal && Cal.weather ? ` (${esc(Cal.weather.name)})` : ''}</option>${Cal.st.cals.map(x => `<option value="${esc(x.id)}" ${c.wxCal === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}<option value="off" ${c.wxCal === 'off' ? 'selected' : ''}>No forecast</option></select>`)}<button class="link" data-a="wxHelp">How to add a weather calendar</button> <button class="link" data-a="calRefresh">Refresh events</button>` : `<p class="hint">${esc(Cal.st.err || (Cal.available ? 'Loading…' : 'Google Calendar shows up here when you open this in Claude.'))}</p>`}
       <h3>Backup</h3><p class="hint">${plural(vals('tasks').length, 'task')}, ${plural(vals('notes').length, 'note')}, ${plural(vals('journal').length, 'journal entry').replace('entrys', 'entries')}. Copy it somewhere safe now and then.</p><div class="row"><button class="soft" data-a="backup">Copy backup</button></div>${field('Restore: paste a backup', `<textarea id="d-paste" data-d="paste" rows="2">${esc(d.paste)}</textarea>`)}<button class="soft" data-a="restore">Restore</button>`;

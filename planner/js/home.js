@@ -43,17 +43,16 @@ const Health = (() => {
 
 const Aim = { all: () => S.meta.aims || {}, of: id => Aim.all().areas?.[id] || {}, main: () => Aim.all().main || '', on: id => !!Aim.all().items?.[id] };
 const Home = {
-  areas() { const b = Brain.boards(); return (b.length ? b : Q.lists().map(l => ({ id: l, name: l }))).slice(0, 6).map((a, i) => ({ ...a, hue: [1, 3, 2, 6, 5, 0][i] })); },
+  areas() { const b = Areas.all(); return (b.length ? b : Q.lists().map(l => ({ id: l, name: l }))).slice(0, 6).map((a, i) => ({ ...a, hue: [1, 3, 2, 6, 5, 0][i] })); },
   items() {
     const as = Home.areas(), at = t => as.find(a => [t.list, ...(t.tags || [])].some(x => x && x.toLowerCase() === a.name.toLowerCase()))?.id || '';
-    const skip = S.days[D.of()]?.skip || [], soon = [0, 1, 2, 3, 4].map(i => D.add(D.of(), i)).flatMap(d => Q.events(d).filter(e => !e.allDay && (e.with || []).length <= 5 && (d > D.of() || e.e > nowMin())).map(e => ({ d, who: e.title + ' ' + (e.with || []).join(' ') })));
-    const sees = to => to && soon.find(e => Brain.names(to, e.who))?.d;
-    return [...Brain.open().filter(c => !Brain.linked(c.id)).map(c => ({ k: 'card', id: c.id, title: c.title, area: c.board, due: c.due, to: c.to, star: c.star, wait: c.wait, doing: /doing|this week/i.test(c.col) })),
-      ...vals('tasks').filter(t => !t.done && !t.aside && (!t.date || t.date <= D.add(D.of(), 7))).map(t => ({ k: 'edit', id: t.id, title: t.title, area: at(t), due: t.date, pri: t.pri, mine: t.date === D.of() }))]
+    const skip = S.days[D.of()]?.skip || [], top = S.days[D.of()]?.top || [], soon = [0, 1, 2, 3, 4].map(i => D.add(D.of(), i)).flatMap(d => Q.events(d).filter(e => !e.allDay && (e.with || []).length <= 5 && (d > D.of() || e.e > nowMin())).map(e => ({ d, who: e.title + ' ' + (e.with || []).join(' ') })));
+    const sees = to => to && soon.find(e => Sync.names(to, e.who))?.d;
+    return vals('tasks').filter(t => !t.done && !t.aside).map(t => ({ k: 'edit', id: t.id, title: t.title, area: at(t), due: t.due || t.date, to: t.to, wait: t.wait, pri: t.pri, doing: (t.tags || []).includes('doing'), mine: t.date === D.of(), top: top.includes(t.id), later: t.date > D.of() }))
       .map(x => { const s = Core.score({ ...x, aimed: Aim.on(x.id), main: !!x.area && x.area === Aim.main(), sees: sees(x.to) }, D.of()); return { ...x, ...s, aimed: Aim.on(x.id), skip: skip.includes(x.id) }; }).sort((a, b) => b.n - a.n || a.title.localeCompare(b.title));
   },
   // Three worth choosing between, no more than two from one area.
-  picks(xs) { const n = {}; return xs.filter(x => !x.wait && !x.skip && x.n > 0 && (n[x.area] = (n[x.area] || 0) + 1) <= (ui.map.length ? 3 : 2)).slice(0, 3); },
+  picks(xs) { const n = {}; return xs.filter(x => !x.wait && !x.skip && !x.later && x.n > 0 && ((n[x.area] = (n[x.area] || 0) + 1) <= (ui.map.length ? 3 : 2) || x.top)).slice(0, 3); },
   calsOf(a) { const pick = cfg().calArea || {}; return Cal.plain().filter(c => c.id in pick ? pick[c.id] === a.id : a.name.toLowerCase().split(/\W+/).some(w => w.length > 3 && c.name.toLowerCase().includes(w)) || (/football/i.test(a.name) && /\b(fc|afc|united|city|rovers|football)\b/i.test(c.name))); },
   events(a) { const ids = Home.calsOf(a).map(c => c.id), seen = new Set(); return [0, 1, 2, 3, 4, 5, 6].map(i => D.add(D.of(), i)).flatMap(d => Q.events(d).filter(e => ids.includes(e.cal) && !seen.has(e.id) && seen.add(e.id) && (d > D.of() || e.allDay || e.e > nowMin())).map(e => ({ k: 'event', id: e.id, title: e.title, day: d, time: e.allDay ? '' : T.str(e.s) }))); },
   groups(a, xs) {
@@ -73,7 +72,7 @@ function MindMap(key, centre, nodes, twigs = []) {
     ${centre}${nodes.map(n => `<button class="node ${n.hue == null ? '' : 'h' + n.hue} ${n.quiet ? 'quiet' : ''}" style="left:${n.x}%;top:${n.y}%" data-a="${n.a}" ${n.v != null ? `data-v="${esc(n.v)}"` : ''} ${n.id ? `data-id="${esc(n.id)}"` : ''}><b>${n.star ? '<i class="mainp" title="Main priority"></i>' : ''}${esc(n.title)}${n.count ? ` <em>${n.count}</em>` : ''}</b>${n.sub ? `<small>${esc(n.sub)}</small>` : ''}</button>`).join('')}
     ${twigs.map(t => `<button class="twig ${t.off ? 'off' : ''}" style="left:${t.x}%;top:${t.y}%" data-a="${t.a}" ${t.v ? `data-v="${t.v}"` : ''}><b>${esc(t.n)}</b><small>${esc(t.title)}</small></button>`).join('')}</div>`;
 }
-const pickRow = x => `<li data-k="${esc(x.id)}" class="${x.area ? 'h' + (Home.areas().find(a => a.id === x.area)?.hue ?? 7) : 'h7'}"><button class="what" data-a="${x.k}" data-id="${esc(x.id)}"><b>${esc(x.title)}</b><small>${esc(x.why.join(' · '))}</small></button><div class="pbtn">${x.mine ? '<span class="hint">In today\'s plan</span>' : btn(x.k === 'card' ? 'cardPlan' : 'taskToday', 'plus', 'Do it today', `data-id="${esc(x.id)}"`)}${btn('notToday', 'x', 'Not today', `data-id="${esc(x.id)}"`)}</div></li>`;
+const pickRow = x => `<li data-k="${esc(x.id)}" class="${x.area ? 'h' + (Home.areas().find(a => a.id === x.area)?.hue ?? 7) : 'h7'}"><button class="what" data-a="${x.k}" data-id="${esc(x.id)}"><b>${esc(x.title)}</b><small>${esc(x.why.join(' · '))}</small></button><div class="pbtn">${x.mine ? '<span class="hint">In today\'s plan</span>' : btn('taskToday', 'plus', 'Do it today', `data-id="${esc(x.id)}"`)}${btn('notToday', 'x', 'Not today', `data-id="${esc(x.id)}"`)}</div></li>`;
 
 const wxBar = () => {
   const today = D.of(), days = [0, 1, 2, 3, 4, 5].map(i => D.add(today, i)).map(d => [d, Cal.forecast(d)]).filter(x => x[1]), w = days[0]?.[0] === today && days[0][1], own = S.brain.weather;
@@ -84,7 +83,7 @@ const wxBar = () => {
 };
 const todayCard = () => {
   const d = D.of(), all = Q.events(d).filter(e => e.allDay), n = Q.events(d).length - all.length;
-  return `<section class="card day"><h2><button data-a="tab" data-v="daily">Today</button><small>${n ? plural(n, 'event') : Cal.st.err ? '' : Cal.st.on ? 'Nothing booked' : ''}</small></h2>${Cal.st.err ? `<p class="hint">${esc(Cal.st.err)} <button class="link" data-a="calRetry">Try again</button></p>` : ''}${all.length ? `<div class="alld">${all.slice(0, 3).map(e => `<button class="chip h${e.hue}" data-a="event" data-id="${esc(e.id)}">${esc(e.title)}</button>`).join('')}${all.length > 3 ? `<button class="link" data-a="tab" data-v="daily">${all.length - 3} more</button>` : ''}</div>` : ''}${Grid(d)}</section>`;
+  return `<section class="card day"><h2><button data-a="tab" data-v="daily">Today</button><small>${n ? plural(n, 'event') : Cal.st.err ? '' : Cal.st.on ? 'Nothing booked' : ''}</small></h2>${Cal.st.err ? `<p class="hint">${esc(Cal.st.err)} <button class="link" data-a="calRetry">Try again</button></p>` : ''}${all.length ? `<div class="alld">${all.slice(0, 3).map(e => `<button class="chip h${e.hue}" data-a="event" data-id="${esc(e.id)}">${esc(e.title)}</button>`).join('')}${all.length > 3 ? `<button class="link" data-a="tab" data-v="daily">${all.length - 3} more</button>` : ''}</div>` : ''}${loadLine(d)}${Grid(d)}</section>`;
 };
 
 function HomeView() {
@@ -100,8 +99,8 @@ function HomeView() {
         { a: 'homeSheet', v: 'talk', n: rec?.rows ? rec.rows.length : rec?.err ? '!' : '–', title: rec?.rows?.length === 1 ? 'meeting' : 'meetings', off: !rec?.rows?.length },
         { a: 'homeSheet', v: 'mail', n: Mail.st.rows ? mail || (errs > 1 ? '!' : '0') : '–', title: 'unread', off: !mail },
         { a: 'homeSheet', v: 'health', n: h?.steps ? (h.steps >= 1000 ? (h.steps / 1000).toFixed(1) + 'k' : h.steps) : h?.sleep ? h.sleep + 'h' : '+', title: h ? (h.steps ? 'steps' : 'sleep') : 'health', off: !h }]);
-    const ps = Home.picks(xs), stale = xs.filter(x => x.k === 'card' && !x.wait && x.due && D.diff(today, x.due) > 21).length, aims = areas.some(r => Aim.of(r.id).text);
-    panel = `<h2>Choose your focus</h2>${ps.length ? `<ol class="fpicks">${ps.map(pickRow).join('')}</ol>` : `<p class="hint">Nothing is pressing. Pick a branch, or enjoy it.</p>`}${!aims && areas.length ? `<p class="hint">Going on dates and promises alone. Tap a branch to set an objective.</p>` : ''}${stale ? `<p class="hint">${plural(stale, 'card')} over three weeks late. ${/^https:\/\//.test(Brain.info()?.url) ? `<a href="${esc(Brain.info().url)}" target="_blank" rel="noopener">${stale > 1 ? 'Re-date or drop them' : 'Re-date or drop it'} on the board</a>` : `Re-date or drop ${stale > 1 ? 'them' : 'it'} on the board.`}</p>` : ''}`;
+    const ps = Home.picks(xs), aims = areas.some(r => Aim.of(r.id).text);
+    panel = `<h2>Choose your focus</h2>${ps.length ? `<ol class="fpicks">${ps.map(pickRow).join('')}</ol>` : `<p class="hint">Nothing is pressing. Pick a branch, or enjoy it.</p>`}${!aims && areas.length ? `<p class="hint">Going on dates and promises alone. Tap a branch to set an objective.</p>` : ''}${loopBar()}`;
   } else {
     crumbs = `<nav class="crumbs" aria-label="Where you are"><button data-a="mapTo" data-v="0">Today</button><button data-a="mapTo" data-v="1" ${g ? '' : 'aria-current="page"'}>${esc(a.name)}</button>${g ? `<span aria-current="page">${esc(g[1])}</span>` : ''}</nav>`;
     const orb = (n, s) => `<button class="orb small h${a.hue}" data-a="mapTo" data-v="${g ? 1 : 0}" aria-label="Back to ${g ? esc(a.name) : 'today'}"><b>${esc(clip(n, 22))}</b><span>${esc(s)}</span></button>`;

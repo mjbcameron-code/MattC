@@ -34,7 +34,7 @@ function draw() {
   document.documentElement.dataset.paper = c.paper;
   const [a, b] = ui.tab === 'planner' && ui.pview !== 'year' ? [D.add(D.month(ui.pdate), -7), D.add(D.addMonths(D.month(ui.pdate), 1), 7)] : [D.week(ui.day, c.start), D.add(D.week(ui.day, c.start), 6)];
   Cal.st.pick = c.wxCal || '';
-  if (Store.st.ready) { Brain.settle(); Cal.need(a, b, c.hideCals); Cal.need(D.of(), D.add(ui.day < D.of() ? D.of() : ui.day, 6), c.hideCals); }
+  if (Store.st.ready) { Cal.need(a, b, c.hideCals); Cal.need(D.of(), D.add(ui.day < D.of() ? D.of() : ui.day, 6), c.hideCals); }
   main.dataset.view = ui.tab === 'daily' && c.layout === 'desk' && ui.mode !== 'time' ? 'desk' : ui.tab;
   const key = main.dataset.view + ui.tab + ui.mode + ui.pview + ui.day + ui.pdate + ui.list + ui.map, moved = draw.key !== key;
   patch(main, TABS[ui.tab]());
@@ -58,7 +58,7 @@ const sheet = (type, o = {}) => { ui.sheet = { type, d: {}, ...o }; $('#sheetBod
 
 // ---------- saving, with undo ----------
 const undo = []; let batch = null, toastT;
-function put(c, id, doc) { const before = S[c][id]; if (!Store.put(c, id, doc)) return false; (batch || (undo.push([]), undo.at(-1))).push([c, id, before]); if (undo.length > 60) undo.shift(); return true; }
+function put(c, id, doc) { if (c === 'tasks' && doc) doc = { ...doc, edited: isoNow() }; const before = S[c][id]; if (!Store.put(c, id, doc)) return false; (batch || (undo.push([]), undo.at(-1))).push([c, id, before]); if (undo.length > 60) undo.shift(); return true; }
 const upd = (c, id, o) => put(c, id, { ...(S[c][id] || { id }), ...o });
 // Runs fn as one undoable step. Shows a toast with Undo when given a message.
 function step(msg, fn) { batch = []; try { fn(); } finally { const b = batch; batch = null; if (b.length) { undo.push(b); if (msg) toast(msg, true); } } }
@@ -69,21 +69,24 @@ const setAim = (id, o) => { const a = Aim.all(); put('meta', 'aims', { ...a, are
 const setCfg = o => put('meta', 'settings', { ...S.meta.settings, ...o });
 const setDay = (d, o) => put('days', d, { ...S.days[d], ...o });
 const addTask = p => put('tasks', p.id ||= uid(), { order: Date.now(), at: isoNow(), done: false, tags: [], ...p });
-const move = (id, date, msg) => step(msg || 'Moved to ' + low(date), () => upd('tasks', id, { date, aside: false, ...(date !== S.tasks[id].date && { time: null }) }));
+// Moving a task past its deadline moves the deadline too, and says so in its history.
+const shift = (t, date) => upd('tasks', t.id, { date, aside: false, ...(date !== t.date && { time: null }), ...(t.due && t.due < date && { due: date, log: logged(t, `Moved from ${D.fmt(t.due, { day: 'numeric', month: 'short' })} to ${D.fmt(date, { day: 'numeric', month: 'short' })}`) }) });
+const move = (id, date, msg) => step(msg || 'Moved to ' + low(date), () => shift(S.tasks[id], date));
+const logged = (t, text) => [...(t.log || []), { id: uid().slice(-6), at: isoNow(), text, by: 'me' }].slice(-40);
 function toggle(id) {
   const t = S.tasks[id]; if (!t) return;
   step(t.done ? '' : 'Done', () => {
-    if (t.done) { const n = S.tasks[t.nextId]; if (n && !n.done) put('tasks', n.id, null); if (t.card) put('ticks', t.card, null); return upd('tasks', id, { done: false, doneAt: null, nextId: null, ...(t.card && !Brain.get(t.card) && { card: null }) }); }
+    if (t.done) { const n = S.tasks[t.nextId]; if (n && !n.done) put('tasks', n.id, null); return upd('tasks', id, { done: false, doneAt: null, nextId: null}); }
     let nextId = null;
-    if (t.repeat && t.date) {
+    if (t.repeat && t.date) { // a repeat's deadline and history stay with the one you finished
       const date = Core.nextDate(t.date, t.repeat, D.of(), t.anchor), root = t.root || t.id; nextId = root + '-' + date;
-      if (!S.tasks[nextId]) addTask({ ...t, id: nextId, root, date, anchor: t.anchor || +t.date.slice(8), done: false, doneAt: null, subs: (t.subs || []).map(s => ({ ...s, d: false })) });
+      if (!S.tasks[nextId]) addTask({ ...t, id: nextId, root, date, anchor: t.anchor || +t.date.slice(8), done: false, doneAt: null, due: null, log: [], subs: (t.subs || []).map(s => ({ ...s, d: false })) });
     }
-    upd('tasks', id, { done: true, doneAt: isoNow(), nextId }); if (t.card && Brain.get(t.card)) put('ticks', t.card, { id: t.card, at: isoNow() });
+    upd('tasks', id, { done: true, doneAt: isoNow(), nextId });
   });
 }
 const habitSet = (id, day, v) => { const h = S.habits[id], log = { ...h.log }; if (v == null) delete log[day]; else log[day] = v; step('', () => upd('habits', id, { log })); };
-const openTask = id => { const t = S.tasks[id]; if (t) sheet('task', { d: { ...t, tags: (t.tags || []).join(' '), subs: (t.subs || []).map(s => (s.d ? '[x] ' : '') + s.t).join('\n') } }); };
+const openTask = id => { const t = S.tasks[id]; if (t) sheet('task', { d: { ...t, tags: (t.tags || []).join(' '), wait: t.wait ? '1' : '', subs: (t.subs || []).map(s => (s.d ? '[x] ' : '') + s.t).join('\n') } }); };
 const newTask = o => sheet('task', { isNew: true, d: { title: '', date: ui.day, tags: '', ...o } });
 const newHabit = o => sheet('habit', { isNew: true, d: { name: '', kind: 'check', period: 'day', target: 1, step: 1, c: 1, days: [], ...o } });
 const go = (tab, o = {}) => { Object.assign(ui, { tab, sheet: null }, o); if (location.hash !== '#' + tab) history.replaceState(null, '', '#' + tab); render(); };
@@ -98,7 +101,8 @@ const dayText = d => [D.fmt(d, { weekday: 'long', day: 'numeric', month: 'long' 
 
 // ---------- actions: data-a="name" on any button ----------
 const A = {
-  tab: v => go(v.v, v.v === 'home' ? { map: [] } : {}), mapIn: v => { ui.map = [v.v]; }, mapGo: v => { ui.map = [ui.map[0], v.v]; }, mapTo: v => { ui.map = ui.map.slice(0, +v.v); }, mapList: v => go('lists', { list: Brain.on ? '~' + v.v : '@' + v.v }),
+  ...LoopActions,
+  tab: v => go(v.v, v.v === 'home' ? { map: [] } : {}), mapIn: v => { ui.map = [v.v]; }, mapGo: v => { ui.map = [ui.map[0], v.v]; }, mapTo: v => { ui.map = ui.map.slice(0, +v.v); }, mapList: v => go('lists', { list: '@' + (Home.areas().find(a => a.id === v.v)?.name || v.v) }),
   homeSheet: v => sheet(v.v, { d: { ...(v.v === 'health' && S.days[D.of()]?.health) } }), mailRetry: () => Mail.again(),
   notToday: v => step('Left for today', () => setDay(D.of(), { skip: [...(S.days[D.of()]?.skip || []), v.id] })), taskToday: v => move(v.id, D.of(), 'Added to today'),
   aimMain: v => { const a = Aim.all(); put('meta', 'aims', { ...a, main: a.main === v.v ? '' : v.v }); }, aimItem: v => { const a = Aim.all(); put('meta', 'aims', { ...a, items: { ...a.items, [v.id]: !a.items?.[v.id] } }); },
@@ -106,11 +110,11 @@ const A = {
   mailTask: v => { const m = Mail.get(v.id); if (m) step('Added to today', () => addTask({ title: `Reply to ${m.from}: ${m.subject}`, date: D.of(), from: m.id })); }, pgo: v => { ui.pdate = v.v; }, older: () => { ui.jn += 30; }, bookOpen: v => { ui.book = v.v; },
   quick: () => { ui.adding = true; $('#composer').hidden = false; $('#quick').focus(); }, quickShut: () => { ui.adding = false; },
   fold: v => { const s = cfg().shut || []; setCfg({ shut: s.includes(v.v) ? s.filter(x => x !== v.v) : [...s, v.v] }); }, flip: v => { const h = cfg().hide; setCfg({ hide: h.includes(v.v) ? h.filter(x => x !== v.v) : [...h, v.v] }); },
-  more: v => { ui.more[v.v] = !ui.more[v.v]; }, card: v => sheet('card', { id: v.id }), meeting: v => sheet('meeting', { id: v.id }), otterRetry: () => Otter.again(), boardList: () => go('lists', { list: '~' }),
-  cardTick: v => { const on = S.ticks[v.id], l = vals('tasks').find(t => t.card === v.id && !!t.done === !!on); step(on ? '' : 'Done here. The board is unchanged', () => { put('ticks', v.id, on ? null : { id: v.id, at: isoNow() }); if (l) upd('tasks', l.id, { done: !on, doneAt: on ? null : isoNow() }); }); },
-  cardPlan: v => { const c = Brain.get(v.id), date = ui.tab === 'daily' && ui.day > D.of() ? ui.day : D.of(); if (c) step('Added to ' + low(date), () => addTask({ title: c.title, date, list: Brain.board(c), card: c.id })); ui.sheet = null; },
+  more: v => { ui.more[v.v] = !ui.more[v.v]; }, meeting: v => sheet('meeting', { id: v.id }), otterRetry: () => Otter.again(),
+  newsUndo: v => { const n = S.brain.news, x = Sync.news().find(x => x.id === v.id), t = x && S.tasks[x.task]; if (!x) return; step('Undone', () => { if (x.log) put('log', x.log, null); else if (t) x.action === 'new' ? put('tasks', t.id, null) : put('tasks', t.id, { ...t, ...x.before, log: (t.log || []).filter(l => l.id !== x.update) }); put('brain', 'news', { ...n, items: n.items.map(y => y === x ? { ...x, undone: true } : y) }); }); },
+  delLog: v => step('Deleted', () => put('log', v.id, null)),
   itemTask: v => { const m = Otter.get(v.id), x = m?.items[v.i]; if (x) step('Added to today', () => addTask({ title: x.text, date: D.of(), notes: `From ${m.title}, ${relDay(m.date)}`, from: m.id + '|' + v.i })); },
-  syncNow: async () => { const id = Brain.info().trigger; if (!id) return; ui.syncAt = isoNow(); render(); try { await Otter.fire(id); toast('Syncing. It takes a few minutes and updates by itself.'); } catch { ui.syncAt = ''; toast("Couldn't start the sync. It still runs on its own."); render(); } },
+  syncNow: async () => { const id = Sync.info().trigger; if (!id) return; ui.syncAt = isoNow(); render(); try { await Otter.fire(id); toast('Checking your meetings. It takes a few minutes and updates by itself.'); } catch { ui.syncAt = ''; toast("Couldn't start it. It still runs on its own three times a day."); render(); } },
   wxHelp: () => sheet('weather'),
   wxLink: async () => { const t = ($('#d-town').value || '').trim(); if (!t) return toast('Type your town first'); const l = 'https://weather-in-calendar.com/cal/weather-cal.php?city=' + encodeURIComponent(t.replace(/\s*,\s*/g, ',')) + '&units=metric&temperature=low-high'; Object.assign(ui.sheet, { link: l }); ui.sheet.d.town = t; render(); try { await navigator.clipboard.writeText(l); toast('Link copied'); } catch { toast('Copy the link shown'); } }, wxCheck: async () => { await Cal.retry(); const w = Cal.weather; ui.sheet = null; toast(w ? 'Found ' + w.name : 'No weather calendar yet'); render(); },
   lens: () => sheet('lens'), soloMode: () => { ui.sheet.solo = !(ui.sheet.solo || ui.solo); ui.solo = ''; },
@@ -127,13 +131,6 @@ const A = {
   asideTask: v => { const t = S.tasks[v.id]; step(t.aside ? 'Back in play' : 'Set aside', () => upd('tasks', v.id, { aside: !t.aside, ...(!t.aside && { date: null, time: null }) })); ui.sheet = null; },
   suggest: () => suggestTimes(ui.day), dropDrafts: () => { ui.drafts = {}; },
   keepDrafts: () => { step('Times kept', () => Object.entries(ui.drafts).forEach(([id, m]) => S.tasks[id] && upd('tasks', id, { time: T.str(m), dur: S.tasks[id].dur || 30 }))); ui.drafts = {}; },
-  planDay: () => sheet('plan', { ids: [...Q.overdue(), ...Q.loose(), ...Q.aside()].map(t => t.id), at: 0 }),
-  planDo: v => {
-    const p = ui.sheet, d = D.of(), k = v.v, id = v.id;
-    if (k === 'done') toggle(id); else if (k === 'bin') step('Task deleted', () => put('tasks', id, null)); else if (k === 'aside') step('Set aside', () => upd('tasks', id, { aside: true, date: null, time: null }));
-    else if (k !== 'skip') move(id, k === 'today' ? d : k === 'tomorrow' ? D.add(d, 1) : k === 'next' ? D.add(D.week(d), 7) : k);
-    p.at = p.ids.indexOf(id) + 1;
-  },
   planSuggest: () => { go('daily', { day: D.of() }); suggestTimes(D.of()); },
   event: v => sheet('event', { id: v.id }), eventTask: v => { const e = Cal.get(v.id); newTask({ title: 'Prep: ' + e.title, date: e.from }); },
   calRetry: () => Cal.retry(), calRefresh: () => { Cal.refresh(D.week(ui.day), D.add(D.week(ui.day), 6), cfg().hideCals); toast('Refreshing events'); },
@@ -148,13 +145,14 @@ const A = {
   pinNote: () => upd('notes', ui.note, { pin: !S.notes[ui.note].pin }), delNote: () => { step('Note deleted', () => put('notes', ui.note, null)); ui.note = ''; },
   search: () => sheet('search', { q: '' }), settings: () => sheet('settings'), close: () => { ui.sheet = null; }, undo: () => { $('#toast').classList.remove('on'); undoLast(); },
   set: v => { const [k, x] = v.v.split(':'); setCfg({ [k]: k === 'start' ? +x : x, ...(v.v === 'photo:stay' && { photoSkip: PHOTOS.indexOf(Photo.now()) }) }); }, secUp: v => { const s = [...cfg().sections], i = s.indexOf(v.v); [s[i - 1], s[i]] = [s[i], s[i - 1]]; setCfg({ sections: s }); },
-  backup: async () => { const t = JSON.stringify({ foolscap: 1, ...S, brain: undefined, ticks: undefined }); try { await navigator.clipboard.writeText(t); toast('Backup copied'); } catch { ui.sheet.d.paste = t; toast("Couldn't reach the clipboard. Copy it from the box below."); render(); } },
+  backup: async () => { const t = JSON.stringify({ foolscap: 1, ...S, brain: undefined }); try { await navigator.clipboard.writeText(t); toast('Backup copied'); } catch { ui.sheet.d.paste = t; toast("Couldn't reach the clipboard. Copy it from the box below."); render(); } },
   restore: () => {
     let d; try { d = JSON.parse(ui.sheet.d.paste); } catch { } if (!d?.foolscap) return toast("That doesn't look like a backup");
-    let n = 0; step('', () => Store.COLLS.filter(c => c !== 'brain' && c !== 'ticks').forEach(c => Object.entries(d[c] || {}).forEach(([id, doc]) => { if (doc && typeof doc === 'object' && /^[\w.~:@+-]+$/.test(id)) { put(c, id, doc); n++; } }))); ui.sheet.d.paste = ''; toast(`${plural(n, 'item')} restored`, true);
+    let n = 0; step('', () => Store.COLLS.filter(c => c !== 'brain').forEach(c => Object.entries(d[c] || {}).forEach(([id, doc]) => { if (doc && typeof doc === 'object' && /^[\w.~:@+-]+$/.test(id)) { put(c, id, doc); n++; } }))); ui.sheet.d.paste = ''; toast(`${plural(n, 'item')} restored`, true);
   },
 };
 const F = { // forms: data-s="name"
+  ...LoopForms,
   quick: () => {
     const i = $('#quick'), p = Core.parse(i.value, base()); if (!p.title) return i.focus();
     if (ui.tab === 'lists' && ui.list[0] === '@' && !p.list) p.list = ui.list.slice(1); if (ui.tab === 'lists' && ui.list[0] === '#') p.tags = [...new Set([...p.tags, ui.list.slice(1)])];
@@ -163,8 +161,8 @@ const F = { // forms: data-s="name"
   task: () => {
     const d = ui.sheet.d, title = d.title.trim(); if (!title) return;
     const subs = (d.subs || '').split('\n').map(s => s.trim()).filter(Boolean).map(s => { const m = s.match(/^\[(x| )?\]\s*(.*)$/i); return { t: m ? m[2] : s, d: !!m && /x/i.test(m[1] || '') }; }).filter(s => s.t);
-    const o = { ...d, title, date: d.date || null, time: d.time || null, dur: +d.dur || null, pri: +d.pri || 0, tags: (d.tags || '').toLowerCase().split(/[\s,#]+/).filter(Boolean), list: (d.list || '').trim(), subs };
-    if (o.date) o.aside = false; if (o.time && !o.date) o.date = D.of(); if (o.date && o.date !== S.tasks[o.id]?.date) o.anchor = +o.date.slice(8);
+    const { upd: said, ...rest } = d, was = S.tasks[d.id]; const o = { ...rest, title, due: d.due || null, to: (d.to || '').trim(), wait: !!d.wait, log: said?.trim() ? logged(was || {}, said.trim()) : was?.log || [], date: d.date || null, time: d.time || null, dur: +d.dur || null, pri: +d.pri || 0, tags: (d.tags || '').toLowerCase().split(/[\s,#]+/).filter(Boolean), list: (d.list || '').trim(), subs };
+    if (o.date && o.date !== was?.date) o.aside = false; if (o.time && !o.date) o.date = D.of(); if (o.date && o.date !== S.tasks[o.id]?.date) o.anchor = +o.date.slice(8);
     let ok; step('', () => { ok = ui.sheet.isNew ? addTask(o) : upd('tasks', d.id, o); }); if (ok) ui.sheet = null;
   },
   habit: () => {
@@ -181,6 +179,11 @@ const C = { // committed field changes: data-c="name"
   filter: (v, e) => { ui.filter = e.value; }, book: (v, e) => { ui.book = e.value; }, planDate: (v, e) => { if (/^\d{4}-/.test(e.value) && e.value > '2000') A.planDo({ id: v.id, v: e.value }); },
   section: (v, e) => setCfg({ hide: e.checked ? cfg().hide.filter(x => x !== v.v) : [...cfg().hide, v.v] }), cal: (v, e) => setCfg({ hideCals: e.checked ? cfg().hideCals.filter(x => x !== v.v) : [...cfg().hideCals, v.v] }),
   setv: (v, e) => { if (v.v === 'town' && !e.value.trim()) return; if (e.value || v.v === 'vips') setCfg({ [v.v]: e.value }); if (v.v === 'vips') Mail.again(); },
+  dur: (v, e) => upd('tasks', v.id, { dur: +e.value || null }),
+  area: (v, e) => { // renaming an area carries its tasks along; clearing one takes it off the map and leaves its tasks alone
+    const n = e.value.trim(), items = Areas.all(), a = items.find(x => x.id === v.v); if (items.some(x => x !== a && x.name.toLowerCase() === n.toLowerCase()) || (!a && !n)) return;
+    step(a && !n ? `${a.name} is off the map. Its tasks are still in Lists` : '', () => { put('meta', 'areas', { items: !a ? [...items, { id: uid(), name: n }] : n ? items.map(x => x === a ? { ...a, name: n } : x) : items.filter(x => x !== a) }); if (a && n) vals('tasks').forEach(t => t.list === a.name && upd('tasks', t.id, { list: n })); }); if (!a) e.value = '';
+  },
   aim: (v, e) => setAim(v.v, { text: e.value.trim() }), aimBy: (v, e) => setAim(v.v, { by: e.value }), calArea: (v, e) => setCfg({ calArea: { ...cfg().calArea, [v.id]: e.checked ? v.v : '' } }), intent: (v, e) => e.value.trim() && setCfg({ intents: cfg().intents.map(i => i.id === v.v ? { ...i, name: e.value.trim() } : i) }),
 };
 let noteT; const noteDraft = {};
@@ -223,7 +226,7 @@ document.addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.key === 'z' && (!typing || blank)) { e.preventDefault(); undoLast(); return; }
   if (e.target.name === 'text' && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) return e.target.form.requestSubmit();
   if (typing || ui.sheet || e.metaKey || e.ctrlKey || e.altKey) { if (e.key === 'Escape' && e.target.id === 'quick') { ui.adding = false; e.target.blur(); render(); } return; }
-  const k = { n: A.quick, '/': A.search, t: () => ui.tab === 'planner' ? A.pnow() : A.day({ v: 'today' }), p: A.planDay, ArrowLeft: () => ui.tab === 'planner' ? A.pshift({ v: -1 }) : ui.tab === 'daily' && A.shift({ v: -1 }), ArrowRight: () => ui.tab === 'planner' ? A.pshift({ v: 1 }) : ui.tab === 'daily' && A.shift({ v: 1 }), 1: () => go('home', { map: [] }), 2: () => go('daily'), 3: () => go('planner'), 4: () => go('journal'), 5: () => go('lists'), 6: () => go('notes'), l: A.lens }[e.key];
+  const k = { n: A.quick, '/': A.search, t: () => ui.tab === 'planner' ? A.pnow() : A.day({ v: 'today' }), p: A.planDay, c: A.clearOut, e: A.shutDay, ArrowLeft: () => ui.tab === 'planner' ? A.pshift({ v: -1 }) : ui.tab === 'daily' && A.shift({ v: -1 }), ArrowRight: () => ui.tab === 'planner' ? A.pshift({ v: 1 }) : ui.tab === 'daily' && A.shift({ v: 1 }), 1: () => go('home', { map: [] }), 2: () => go('daily'), 3: () => go('planner'), 4: () => go('journal'), 5: () => go('lists'), 6: () => go('notes'), l: A.lens }[e.key];
   if (k) { e.preventDefault(); k(); render(); }
 });
 
