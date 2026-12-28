@@ -16,7 +16,7 @@ devices through a private per-person database and reads Google Calendar.
 | `js/loop.js` | The daily loop: clear-out, does today fit, close the day |
 | `js/home.js` | The landing page: mind map, focus picks, objectives, mail (Gmail and Outlook, read only) and health |
 | `js/photos.js` | The landing photos: place, credit and colours |
-| `sync/weather.py` | Run by the same scheduled task: a two-week forecast for the town in Settings |
+| `sync/weather.py` | Run by its own scheduled task, twice a day: a two-week forecast for the town in Settings |
 | `sync/move.py` | One-off: turned the old action board into planner tasks |
 | `js/app.js` | What each button, drag and shortcut does |
 | `css/planner.css` | The look. Paper themes are variable blocks at the top |
@@ -33,7 +33,7 @@ devices through a private per-person database and reads Google Calendar.
 
 **The daily loop** (`js/loop.js`): *Clear-out* walks through late tasks and Claude's suggestions, ten at a time. *Plan your day* covers late tasks and the five undated ones that pull hardest. `dayLoad` compares task lengths with free time in working hours. *Close the day* deals with leftovers and picks the next working day's top three, kept in `days/<date>.top`.
 
-**What the scheduled task writes:** changes to `tasks`; `inbox` (things it wasn't sure about: `kind`, `person`, `board`, and `task` when it thinks that one is finished); `log` (decisions, wins, risks, feedback); and in `brain`: `info` (last run, brief), `news` (each change, with `before` so Undo works), `sweep` (what it has already read) and `weather`.
+**What the scheduled task writes:** changes to `tasks`; `inbox` (things it wasn't sure about: `kind`, `person`, `board`, and `task` when it thinks that one is finished); `log` (decisions, wins, risks, feedback); and in `brain`: `info` (last run, brief), `news` (each change, with `before` so Undo works), `sweep` (what it has already read). A second task writes `brain/weather`.
 Areas of life are in `meta/areas`. `sync/move.py` was the one-off move from the old action board.
 
 **Landing page:** `Core.score` decides what pulls hardest and gives the reasons; change the weights there. Dates more than three weeks old count for little. Objectives, the main priority and items that serve them live in `meta/aims`.
