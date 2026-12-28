@@ -5,7 +5,7 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const vals = c => Object.values(S[c]);
 
 const DEFAULTS = {
-  layout: 'desk', paper: 'charcoal', scene: 'hills', start: 0, from: '09:00', to: '17:30', hideCals: [], hide: [],
+  photo: 'day', layout: 'desk', paper: 'charcoal', scene: 'hills', start: 0, from: '09:00', to: '17:30', hideCals: [], hide: [],
   sections: ['agenda', 'brief', 'journal', 'jotter', 'forecast', 'running', 'brain', 'meetings', 'outstanding', 'tasks', 'news', 'focus', 'habits'],
   intents: [{ id: 'hol', name: 'Holiday', c: 1 }, { id: 'focus', name: 'Deep work', c: 2 }, { id: 'travel', name: 'Travel', c: 3 }, { id: 'dead', name: 'Deadline', c: 4 }, { id: 'rest', name: 'Rest', c: 5 }],
 };
@@ -96,10 +96,10 @@ const Section = {
     return `<ul class="tasks">${all.map(x => x.h).join('')}</ul>${all.length ? '' : `<p class="hint">Nothing at a set time.</p>`}${err}`;
   },
   forecast(d) {
-    if (!Cal.st.on || d < D.of()) return null;
-    if (!Cal.weather) return Cal.st.pick === 'off' ? null : `<p class="hint">No weather calendar yet. <button class="link" data-a="wxHelp">Show me how to add one</button></p>`;
+    if (d < D.of() || (!Cal.st.on && !S.brain.weather)) return null;
+    if (!Cal.weather && !S.brain.weather) return Cal.st.pick === 'off' ? null : `<p class="hint">No weather calendar yet. <button class="link" data-a="wxHelp">Show me how to add one</button></p>`;
     const days = [0, 1, 2, 3, 4, 5, 6].map(i => D.add(d, i)).map(x => [x, Cal.forecast(x)]);
-    if (!days.some(x => x[1])) return `<p class="hint">${Cal.st.loading ? 'Fetching the forecast…' : d === D.of() ? `${esc(Cal.weather.name)} has no forecast in it yet. Google can take a day to fill a new calendar.` : 'Too far ahead for a forecast.'}</p>`;
+    if (!days.some(x => x[1])) return `<p class="hint">${Cal.st.loading ? 'Fetching the forecast…' : d === D.of() ? `${esc(Cal.weather?.name || 'The forecast')} has no forecast in it yet. Google can take a day to fill a new calendar.` : 'Too far ahead for a forecast.'}</p>`;
     return `<div class="wx">${days.map(([x, w]) => `<button data-a="day" data-v="${x}" aria-label="${D.fmt(x, { weekday: 'long' })}: ${w ? wxSay(w) : 'no forecast'}"><small>${x === D.of() ? 'Today' : D.fmt(x, { weekday: 'short' })}</small>${w ? sky(w.sky, 34) + `<b>${w.hi}°</b><i>${w.lo == null ? '' : w.lo + '°'}</i>` : '<b>–</b>'}</button>`).join('')}</div>`;
   },
   running(d) {
@@ -396,7 +396,7 @@ const Sheet = {
   },
   settings({ d }) {
     const c = cfg(), opt = (k, o) => seg('set', o.map(([v, n]) => [k + ':' + v, n]), k + ':' + c[k], k);
-    return `<h2>Settings</h2><h3>Daily design</h3>${opt('layout', [['desk', 'Desk'], ['page', 'Page'], ['gazette', 'Gazette']])}<h3>Paper</h3><div class="papers">${Object.entries(PAPERS).map(([k, n]) => `<button data-a="set" data-v="paper:${k}" data-paper="${k}" aria-pressed="${c.paper === k}">${n}</button>`).join('')}</div><h3>Scenery</h3>${opt('scene', [['hills', 'Paper hills'], ['blank', 'Blank']])}
+    return `<h2>Settings</h2><h3>Daily design</h3>${opt('layout', [['desk', 'Desk'], ['page', 'Page'], ['gazette', 'Gazette']])}<h3>Paper</h3><div class="papers">${Object.entries(PAPERS).map(([k, n]) => `<button data-a="set" data-v="paper:${k}" data-paper="${k}" aria-pressed="${c.paper === k}">${n}</button>`).join('')}</div><h3>Home photo</h3>${opt('photo', [['day', 'New each day'], ['hour', 'Each hour'], ['stay', 'Keep this one'], ['off', 'None']])}<h3>Weather for</h3>${field('Your town, with its country', `<input id="town" data-c="setv" data-v="town" value="${esc(c.town || S.brain.weather?.place)}" placeholder="Leeds, GB" autocomplete="off">`)}<p class="hint">A new town shows after the next sync.</p><h3>Scenery</h3>${opt('scene', [['hills', 'Paper hills'], ['blank', 'Blank']])}
       <h3>Daily sections</h3><ul class="secs">${c.sections.map((k, i) => `<li data-k="${k}"><label><input type="checkbox" data-c="section" data-v="${k}" ${c.hide.includes(k) ? '' : 'checked'}> ${SECTION[k]}</label>${i ? btn('secUp', 'prev', 'Move ' + SECTION[k] + ' up', `data-v="${k}"`) : ''}</li>`).join('')}</ul>
       <h3>Working hours</h3><div class="two">${field('From', `<input id="s-from" type="time" data-c="setv" data-v="from" value="${c.from}">`)}${field('To', `<input id="s-to" type="time" data-c="setv" data-v="to" value="${c.to}">`)}</div><h3>Week starts</h3>${opt('start', [[0, 'Monday'], [6, 'Sunday']])}
       <h3>Highlight names</h3><div class="two">${c.intents.map(i => `<label class="f"><span class="mark i${i.c}">${esc(i.name)}</span><input id="in-${i.id}" data-c="intent" data-v="${i.id}" value="${esc(i.name)}"></label>`).join('')}</div>

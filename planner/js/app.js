@@ -38,11 +38,14 @@ function draw() {
   main.dataset.view = ui.tab === 'daily' && c.layout === 'desk' && ui.mode !== 'time' ? 'desk' : ui.tab;
   const key = main.dataset.view + ui.tab + ui.mode + ui.pview + ui.day + ui.pdate + ui.list + ui.map, moved = draw.key !== key;
   patch(main, TABS[ui.tab]());
-  if (moved) { main.scrollTop = 0; draw.key = key; const r = $('#dr'); if (r) r.scrollTop = 0; const g = $('#grid'); if (g) g.scrollTop = Math.max(0, (ui.day === D.of() ? nowMin() - 45 : T.min(c.from) - 30) * PX); }
+  if (moved) { main.scrollTop = 0; draw.key = key; const r = $('#dr'); if (r) r.scrollTop = 0; const g = $('#grid'); if (g) g.scrollTop = Math.max(0, (ui.tab === 'home' || ui.day === D.of() ? nowMin() - 45 : T.min(c.from) - 30) * PX); }
+  const hg = ui.tab === 'home' && $('#grid'); if (hg && !hg.seen) { hg.seen = 1; hg.scrollTop = Math.max(0, (nowMin() - 45) * PX); }
   document.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-current', x.dataset.tab === ui.tab ? 'page' : 'false'));
   const s = $('#status'); s.textContent = Store.st.note || (loading ? 'Opening your planner…' : ''); s.hidden = !s.textContent;
   $('#composer').hidden = !ui.adding;
-  patch($('#backdrop'), c.scene !== 'blank' && (main.dataset.view === 'desk' || ui.tab === 'lists' || ui.tab === 'home') ? backdrop() : ''); patch($('#lens'), Lens(46));
+  const root = document.documentElement, ph = Photo.now(); root.dataset.view = ui.tab; root.toggleAttribute('data-photo', !!ph); if (ph) { root.style.setProperty('--ph', ph.h); root.style.setProperty('--pg', ph.g); }
+  $('#backdrop').classList.toggle('photo', !!ph && ui.tab === 'home');
+  patch($('#backdrop'), ph && ui.tab === 'home' ? Photo.html(ph) : c.scene !== 'blank' && (main.dataset.view === 'desk' || ui.tab === 'lists' || ui.tab === 'home') ? backdrop() : ''); patch($('#lens'), Lens(46));
   const dlg = $('#sheet');
   if (ui.sheet) {
     patch($('#sheetBody'), Sheet[ui.sheet.type](ui.sheet));
@@ -99,6 +102,7 @@ const A = {
   homeSheet: v => sheet(v.v, { d: { ...(v.v === 'health' && S.days[D.of()]?.health) } }), mailRetry: () => Mail.again(),
   notToday: v => step('Left for today', () => setDay(D.of(), { skip: [...(S.days[D.of()]?.skip || []), v.id] })), taskToday: v => move(v.id, D.of(), 'Added to today'),
   aimMain: v => { const a = Aim.all(); put('meta', 'aims', { ...a, main: a.main === v.v ? '' : v.v }); }, aimItem: v => { const a = Aim.all(); put('meta', 'aims', { ...a, items: { ...a.items, [v.id]: !a.items?.[v.id] } }); },
+  photoNext: () => setCfg({ photoSkip: (cfg().photoSkip || 0) + 1 }), 
   mailTask: v => { const m = Mail.get(v.id); if (m) step('Added to today', () => addTask({ title: `Reply to ${m.from}: ${m.subject}`, date: D.of(), from: m.id })); }, pgo: v => { ui.pdate = v.v; }, older: () => { ui.jn += 30; }, bookOpen: v => { ui.book = v.v; },
   quick: () => { ui.adding = true; $('#composer').hidden = false; $('#quick').focus(); }, quickShut: () => { ui.adding = false; },
   fold: v => { const s = cfg().shut || []; setCfg({ shut: s.includes(v.v) ? s.filter(x => x !== v.v) : [...s, v.v] }); }, flip: v => { const h = cfg().hide; setCfg({ hide: h.includes(v.v) ? h.filter(x => x !== v.v) : [...h, v.v] }); },
@@ -143,7 +147,7 @@ const A = {
   note: v => go('notes', { note: v.id }), newNote: () => { const id = uid(); if (put('notes', id, { id, title: '', body: '', book: ui.book === '~' ? '' : ui.book, tags: [], at: isoNow() })) { go('notes', { note: id }); requestAnimationFrame(() => requestAnimationFrame(() => $('#n-title')?.focus())); } },
   pinNote: () => upd('notes', ui.note, { pin: !S.notes[ui.note].pin }), delNote: () => { step('Note deleted', () => put('notes', ui.note, null)); ui.note = ''; },
   search: () => sheet('search', { q: '' }), settings: () => sheet('settings'), close: () => { ui.sheet = null; }, undo: () => { $('#toast').classList.remove('on'); undoLast(); },
-  set: v => { const [k, x] = v.v.split(':'); setCfg({ [k]: k === 'start' ? +x : x }); }, secUp: v => { const s = [...cfg().sections], i = s.indexOf(v.v); [s[i - 1], s[i]] = [s[i], s[i - 1]]; setCfg({ sections: s }); },
+  set: v => { const [k, x] = v.v.split(':'); setCfg({ [k]: k === 'start' ? +x : x, ...(v.v === 'photo:stay' && { photoSkip: PHOTOS.indexOf(Photo.now()) }) }); }, secUp: v => { const s = [...cfg().sections], i = s.indexOf(v.v); [s[i - 1], s[i]] = [s[i], s[i - 1]]; setCfg({ sections: s }); },
   backup: async () => { const t = JSON.stringify({ foolscap: 1, ...S, brain: undefined, ticks: undefined }); try { await navigator.clipboard.writeText(t); toast('Backup copied'); } catch { ui.sheet.d.paste = t; toast("Couldn't reach the clipboard. Copy it from the box below."); render(); } },
   restore: () => {
     let d; try { d = JSON.parse(ui.sheet.d.paste); } catch { } if (!d?.foolscap) return toast("That doesn't look like a backup");
@@ -176,7 +180,7 @@ const C = { // committed field changes: data-c="name"
   focus: (v, e) => setDay(v.day, { [v.v]: e.value.trim() }), journal: (v, e) => { const t = e.value.trim(); step(t ? '' : 'Entry deleted', () => t ? upd('journal', v.id, { text: t }) : put('journal', v.id, null)); },
   filter: (v, e) => { ui.filter = e.value; }, book: (v, e) => { ui.book = e.value; }, planDate: (v, e) => { if (/^\d{4}-/.test(e.value) && e.value > '2000') A.planDo({ id: v.id, v: e.value }); },
   section: (v, e) => setCfg({ hide: e.checked ? cfg().hide.filter(x => x !== v.v) : [...cfg().hide, v.v] }), cal: (v, e) => setCfg({ hideCals: e.checked ? cfg().hideCals.filter(x => x !== v.v) : [...cfg().hideCals, v.v] }),
-  setv: (v, e) => { if (e.value || v.v === 'vips') setCfg({ [v.v]: e.value }); if (v.v === 'vips') Mail.again(); },
+  setv: (v, e) => { if (v.v === 'town' && !e.value.trim()) return; if (e.value || v.v === 'vips') setCfg({ [v.v]: e.value }); if (v.v === 'vips') Mail.again(); },
   aim: (v, e) => setAim(v.v, { text: e.value.trim() }), aimBy: (v, e) => setAim(v.v, { by: e.value }), calArea: (v, e) => setCfg({ calArea: { ...cfg().calArea, [v.id]: e.checked ? v.v : '' } }), intent: (v, e) => e.value.trim() && setCfg({ intents: cfg().intents.map(i => i.id === v.v ? { ...i, name: e.value.trim() } : i) }),
 };
 let noteT; const noteDraft = {};
@@ -279,7 +283,8 @@ const wake = () => {
   if (!document.hidden && Date.now() - lastRefresh > 3e5) { lastRefresh = Date.now(); const w = D.week(ui.day); Cal.refresh(w, D.add(D.of(), 6) > D.add(w, 6) ? D.add(D.of(), 6) : D.add(w, 6), cfg().hideCals); }
   render();
 };
-setInterval(wake, 60000); document.addEventListener('visibilitychange', () => { saveNote(); wake(); });
+(function tock() { setTimeout(() => { wake(); tock(); }, 60050 - Date.now() % 60000); })(); // on the minute, so the clock is right
+ document.addEventListener('visibilitychange', () => { saveNote(); wake(); });
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => { saveNote(); return { ui, quick: $('#quick').value, jn: [...document.querySelectorAll('textarea[name=text]')].map(t => [t.id, t.value]) }; });
 const boot = d => { if (d?.ui) { Object.assign(ui, d.ui); $('#quick').value = d.quick || ''; } render(); (d?.jn || []).forEach(([id, v]) => requestAnimationFrame(() => { const t = document.getElementById(id); if (t) t.value = v; })); };

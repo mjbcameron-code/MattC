@@ -192,7 +192,7 @@
     if (!ts.length) return null;
     if (ts.length === 1) { const lab = w => { const m = n.match(new RegExp('\\b(?:' + w + ')\\b[^\\d\\n-]{0,16}(-?\\d{1,3})(?:[.,]\\d+)?\\s*°', 'i')); return m && +m[1]; }; const lo = lab('low|min|minimum'), hi = lab('high|max|maximum'); if (lo != null) ts.push(lo); if (hi != null) ts.push(hi); }
     const sky = s => (SKY.find(k => k[1].test(s)) || SKY.find(k => k[2].test(s)) || [])[0];
-    return { hi: Math.max(...ts), lo: ts.length > 1 ? Math.min(...ts) : null, sky: sky(t) || sky(n) || '' };
+    return { hi: Math.max(...ts), lo: ts.length > 1 ? Math.min(...ts) : null, sky: /\bsnow/i.test(n) && !/no snow|thunder/i.test(n) && !/☀|⛅|☁/.test(t) ? 'snow' : sky(t) || sky(n) || '' }; // some feeds draw snow as a storm
   }
 
   // Reads a health event, e.g. 'Health steps 8,432 sleep 7.5'. Null when it isn't one.

@@ -51,10 +51,11 @@ const Cal = (() => {
     st, plain, get weather() { return wx(); },
     // Whole-day forecast, or null. Feeds that split the day up get their extremes joined and the midday sky.
     forecast(d) {
-      const w = wx(); if (!w) return null;
+      const w = wx(); if (st.pick === 'off') return null;
+      if (!w) { const x = Store.S.brain.weather?.days?.find(x => x.d === d), r = x && Core.weather(x.t, x.n); return r ? { hi: r.hi, lo: r.lo, sky: r.sky, note: x.n } : null; } // the sync's copy
       const es = (months[Core.D.month(d) + '|' + w.id] || []).filter(e => e.from <= d && e.to >= d).map(e => ({ e, w: Core.weather(e.title, e.note) })).filter(x => x.w); if (!es.length) return null;
       const all = es.flatMap(x => [x.w.hi, x.w.lo]).filter(x => x != null), noon = es.find(x => x.e.allDay) || es.find(x => x.e.s <= 720 && x.e.e > 720) || es[0], hi = Math.max(...all), lo = Math.min(...all);
-      return { hi, lo: all.length > 1 ? lo : null, sky: noon.w.sky, id: noon.e.id };
+      return { hi, lo: all.length > 1 ? lo : null, sky: noon.w.sky, id: noon.e.id, note: noon.e.note };
     },
     async init(fn) { listen = fn; if (!window.claude?.use) return; mcp = await window.claude.use('mcp'); if (mcp) await connect(); },
     get available() { return !!mcp; },
