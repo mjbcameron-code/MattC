@@ -71,7 +71,7 @@ const LoopActions = {
     step({ no: 'Dropped', log: 'Kept in Decisions and wins', done: 'Done' }[k] || 'Added', () => {
       if (k === 'done') upd('tasks', x.task, { done: true, doneAt: isoNow() });
       else if (k === 'log') put('log', x.id, { id: x.id, kind: x.kind, text: x.title, list: areaName(x.board) || x.list || '', date: D.of(new Date(x.at)), at: x.at, source: x.source || '' });
-      else if (k !== 'no') addTask({ title: x.title, list: areaName(x.board) || x.list || '', to: k === 'wait' ? '' : x.person && x.kind === 'promise' ? x.person : '', wait: k === 'wait', date: k === 'today' ? d : k === 'next' || k === 'wait' ? D.add(D.week(d), 7) : null, due: x.due >= d ? x.due : null, notes: x.notes || '', log: [{ id: uid().slice(-6), at: x.at, text: 'Suggested by Claude, added by you', source: x.source || '', by: 'claude' }] });
+      else if (k !== 'no') addTask({ title: x.title, list: areaName(x.board) || x.list || '', topic: x.topic || '', to: k === 'wait' ? '' : x.person && x.kind === 'promise' ? x.person : '', wait: k === 'wait', date: k === 'today' ? d : k === 'next' || k === 'wait' ? D.add(D.week(d), 7) : null, due: x.due >= d ? x.due : null, notes: x.notes || '', log: [{ id: uid().slice(-6), at: x.at, text: 'Suggested by Claude, added by you', source: x.source || '', by: 'claude' }] });
       put('inbox', x.id, null);
     });
   },

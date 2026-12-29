@@ -102,7 +102,7 @@ const dayText = d => [D.fmt(d, { weekday: 'long', day: 'numeric', month: 'long' 
 // ---------- actions: data-a="name" on any button ----------
 const A = {
   ...LoopActions,
-  tab: v => go(v.v, v.v === 'home' ? { map: [] } : {}), mapIn: v => { ui.map = [v.v]; }, mapGo: v => { ui.map = [ui.map[0], v.v]; }, mapTo: v => { ui.map = ui.map.slice(0, +v.v); }, mapList: v => go('lists', { list: '@' + (Home.areas().find(a => a.id === v.v)?.name || v.v) }),
+  tab: v => go(v.v, v.v === 'home' ? { map: [] } : {}), mapIn: v => { ui.map = [v.v, v.id].filter(Boolean); }, priNext: v => { const p = ((S.tasks[v.id].pri || 0) + 1) % 4; step(`Priority: ${PRI[p]}`, () => upd('tasks', v.id, { pri: p })); }, mapGo: v => { ui.map = [ui.map[0], v.v]; }, mapTo: v => { ui.map = ui.map.slice(0, +v.v); }, mapList: v => go('lists', { list: '@' + (Home.areas().find(a => a.id === v.v)?.name || v.v) }),
   homeSheet: v => sheet(v.v, { d: { ...(v.v === 'health' && S.days[D.of()]?.health) } }), mailRetry: () => Mail.again(),
   notToday: v => step('Left for today', () => setDay(D.of(), { skip: [...(S.days[D.of()]?.skip || []), v.id] })), taskToday: v => move(v.id, D.of(), 'Added to today'),
   aimMain: v => { const a = Aim.all(); put('meta', 'aims', { ...a, main: a.main === v.v ? '' : v.v }); }, aimItem: v => { const a = Aim.all(); put('meta', 'aims', { ...a, items: { ...a.items, [v.id]: !a.items?.[v.id] } }); },
@@ -155,6 +155,7 @@ const F = { // forms: data-s="name"
   ...LoopForms,
   quick: () => {
     const i = $('#quick'), p = Core.parse(i.value, base()); if (!p.title) return i.focus();
+    if (ui.tab === 'home' && ui.map[0] && !p.list) { const ar = Home.areas().find(x => x.id === ui.map[0]); p.list = ar?.name || ''; if (ar?.topics?.some(t => t.id === ui.map[1])) p.topic = ui.map[1]; }
     if (ui.tab === 'lists' && ui.list[0] === '@' && !p.list) p.list = ui.list.slice(1); if (ui.tab === 'lists' && ui.list[0] === '#') p.tags = [...new Set([...p.tags, ui.list.slice(1)])];
     if (addTask(p)) { i.value = ui.quick = ''; toast(`Added${p.date ? ' to ' + low(p.date) : p.aside ? ', set aside' : ', unscheduled'}`); }
   },
@@ -163,6 +164,7 @@ const F = { // forms: data-s="name"
     const subs = (d.subs || '').split('\n').map(s => s.trim()).filter(Boolean).map(s => { const m = s.match(/^\[(x| )?\]\s*(.*)$/i); return { t: m ? m[2] : s, d: !!m && /x/i.test(m[1] || '') }; }).filter(s => s.t);
     const { upd: said, ...rest } = d, was = S.tasks[d.id]; const o = { ...rest, title, due: d.due || null, to: (d.to || '').trim(), wait: !!d.wait, log: said?.trim() ? logged(was || {}, said.trim()) : was?.log || [], date: d.date || null, time: d.time || null, dur: +d.dur || null, pri: +d.pri || 0, tags: (d.tags || '').toLowerCase().split(/[\s,#]+/).filter(Boolean), list: (d.list || '').trim(), subs };
     if (o.date && o.date !== was?.date) o.aside = false; if (o.time && !o.date) o.date = D.of(); if (o.date && o.date !== S.tasks[o.id]?.date) o.anchor = +o.date.slice(8);
+    const tp = Topics.get(o.topic); if (tp && tp.area.name !== o.list) { if (o.list && o.list !== (was?.list || ui.sheet.list0 || '')) o.topic = ''; else o.list = tp.area.name; } // the one you changed wins
     let ok; step('', () => { ok = ui.sheet.isNew ? addTask(o) : upd('tasks', d.id, o); }); if (ok) ui.sheet = null;
   },
   habit: () => {
@@ -183,6 +185,11 @@ const C = { // committed field changes: data-c="name"
   area: (v, e) => { // renaming an area carries its tasks along; clearing one takes it off the map and leaves its tasks alone
     const n = e.value.trim(), items = Areas.all(), a = items.find(x => x.id === v.v); if (items.some(x => x !== a && x.name.toLowerCase() === n.toLowerCase()) || (!a && !n)) return;
     step(a && !n ? `${a.name} is off the map. Its tasks are still in Lists` : '', () => { put('meta', 'areas', { items: !a ? [...items, { id: uid(), name: n }] : n ? items.map(x => x === a ? { ...a, name: n } : x) : items.filter(x => x !== a) }); if (a && n) vals('tasks').forEach(t => t.list === a.name && upd('tasks', t.id, { list: n })); }); if (!a) e.value = '';
+  },
+  topic: (v, e) => { const t = Topics.get(e.value); if (t) step(`Moved to ${t.name}`, () => upd('tasks', v.id, { topic: t.id, list: t.area.name })); },
+  topicName: (v, e) => { // clearing a topic leaves its tasks in the area, not sorted
+    const n = e.value.trim(), items = Areas.all(), a = items.find(x => x.id === v.id), ts = a.topics || [], t = ts.find(x => x.id === v.v); if ((!t && !n) || ts.some(x => x !== t && x.name.toLowerCase() === n.toLowerCase())) return;
+    step(t && !n ? `${t.name} is off the map. Its tasks are under Not sorted` : '', () => put('meta', 'areas', { items: items.map(x => x !== a ? x : { ...a, topics: !t ? [...ts, { id: uid(), name: n }] : n ? ts.map(y => y === t ? { ...t, name: n } : y) : ts.filter(y => y !== t) }) })); if (!t) e.value = '';
   },
   aim: (v, e) => setAim(v.v, { text: e.value.trim() }), aimBy: (v, e) => setAim(v.v, { by: e.value }), calArea: (v, e) => setCfg({ calArea: { ...cfg().calArea, [v.id]: e.checked ? v.v : '' } }), intent: (v, e) => e.value.trim() && setCfg({ intents: cfg().intents.map(i => i.id === v.v ? { ...i, name: e.value.trim() } : i) }),
 };

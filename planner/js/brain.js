@@ -9,6 +9,8 @@ const Sync = {
 };
 // Areas of life: the branches of the map. A task belongs to the area its list is named after.
 const Areas = { all: () => S.meta.areas?.items || [], of: t => Areas.all().find(a => [t.list, ...(t.tags || [])].some(x => x && x.toLowerCase() === a.name.toLowerCase())) };
+// Topics split an area: {id, name, topics: [{id, name}]}. A task holds its topic's id; one that doesn't match its area counts as not sorted.
+const Topics = { of: id => Areas.all().find(a => a.id === id)?.topics || [], all: () => Areas.all().flatMap(a => (a.topics || []).map(t => ({ ...t, area: a }))), get: id => id && Topics.all().find(t => t.id === id), for: t => Areas.of(t)?.topics?.find(x => x.id === t.topic) };
 
 const Otter = (() => {
   const SERVER = 'Otter.ai', st = { on: false, err: '' }, got = {}; let mcp = null, listen = () => {};
