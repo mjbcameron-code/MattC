@@ -116,7 +116,7 @@ function deepMap(a, g, gs, ts, up) {
 // ---------- history ----------
 // Every line about every task in an area or topic, bin included, plus decisions and wins. Newest first.
 function past(area, topic) {
-  const out = [...vals('tasks'), ...vals('bin')].filter(t => Act.in(t, area, topic)).flatMap(t => Core.story(t).map((l, i) => ({ ...l, i, t })));
+  const out = [...vals('tasks'), ...vals('bin')].filter(t => Act.in(t, area, topic)).flatMap(t => Core.story(t).map((l, i) => ({ ...l, i, t })).filter(l => l.k !== 'place' || l.by !== 'claude')); // tidying up by Claude shows on the task itself, not as progress
   if (!topic) vals('log').filter(x => x.at && !isNaN(new Date(x.at)) && Act.in({ list: x.list }, area)).forEach(x => out.push({ at: x.at, text: x.text, source: x.source, by: 'claude', k: 'log', kind: LOGS[x.kind] || 'Note', i: 0 }));
   return out.sort((a, b) => new Date(b.at) - new Date(a.at) || b.i - a.i);
 }
