@@ -75,9 +75,9 @@ function actRow(x, o = {}) {
     ${subs.length ? `<ul class="subs">${subs.map((s, i) => `<li><label><input type="checkbox" data-c="sub" data-id="${esc(t.id)}" data-i="${i}" ${s.d ? 'checked' : ''}><span>${esc(s.t)}</span></label></li>`).join('')}</ul>` : ''}${a?.topics?.length ? `<select id="tp-${esc(t.id)}" data-c="topic" data-id="${esc(t.id)}" aria-label="Topic for ${esc(t.title)}"><option value="">Choose a topic</option>${a.topics.map(y => `<option value="${esc(y.id)}">${esc(y.name)}</option>`).join('')}</select>` : ''}</li>`;
 }
 // Finished work stays in view, greyed out: the last fortnight's, five at most, then all of it on request.
-function doneRows(key, ts) {
-  const all = ui.more['d' + key], show = all ? ts : ts.filter(t => (t.doneAt || '') > D.add(D.of(), -14)).slice(0, 5); if (!ts.length) return '';
-  return `${show.length ? `<ul class="alist fin">${show.map(t => actRow(t)).join('')}</ul>` : ''}${ts.length > show.length || all ? `<button class="link" data-a="more" data-v="d${esc(key)}" aria-expanded="${!!all}">${all ? 'Show fewer finished' : `Show all ${ts.length} finished`}</button>` : ''}`;
+function doneRows(key, ts) { // finished work stays off the map until asked for
+  if (!ts.length) return ''; const on = !!ui.more['d' + key];
+  return `<button class="link" data-a="more" data-v="d${esc(key)}" aria-expanded="${on}">${on ? 'Hide' : 'Show'} ${ts.length} finished</button>${on ? `<ul class="alist fin">${ts.map(t => actRow(t)).join('')}</ul>` : ''}`;
 }
 const weigh = ts => ts.reduce((n, t) => n + 34 + Math.ceil(t.title.length / 34) * 21 + (S.tasks[t.id]?.subs?.length || 0) * 30, 0);
 const Card = c => `<section class="wcard h${c.hue} ${c.quiet ? 'quiet' : ''}" data-k="${esc(c.key)}" style="order:${c.i}"><header>${c.go ? `<button data-a="mapGo" data-v="${esc(c.go)}">` : '<div>'}<h2>${c.star ? '<i class="mainp" title="Main priority"></i>' : ''}${c.st ? `<span class="pips"><i class="${c.st}"></i></span>` : ''}${esc(c.name)}</h2>${c.note ? `<small>${esc(c.note)}</small>` : ''}${c.go ? '</button>' : '</div>'}${c.n == null ? '' : `<em>${c.n}<span class="sr"> open</span></em>`}</header>${c.body}</section>`;
@@ -105,11 +105,11 @@ function deepMap(a, g, gs, ts, up) {
     if (g[0] === 'next') cards = evs; else {
       const names = { late: 'Late', soon: 'Due this week', chase: 'Time to chase', wait: 'Waiting on others', open: ts ? 'To do' : g[1] };
       cards = STATES.map(([k]) => ({ key: k, st: k, name: names[k], xs: g[2].filter(x => x.st === k) })).filter(c => c.xs.length).map(c => ({ ...c, hue: a.hue, n: c.xs.length, size: weigh(c.xs) + c.xs.length * 34, body: rows(c.xs, { deep: 1, sort: g[0] === 'none' }) }));
-      const fin = ts ? Act.done(a.id, g[0]) : []; if (fin.length) cards.push({ key: 'fin', name: 'Finished', hue: a.hue, quiet: true, size: 300, body: doneRows(a.id + g[0], fin) });
+      const fin = ts ? Act.done(a.id, g[0]) : []; if (fin.length) cards.push({ key: 'fin', name: 'Finished', hue: a.hue, quiet: true, size: 90, body: doneRows(a.id + g[0], fin) });
       if (!cards.length) cards.push({ key: 'none', name: 'Nothing here yet', hue: a.hue, quiet: true, size: 60, body: '<p class="hint">Use + to add the first action.</p>' });
     }
-  } else if (ts) cards = [...ts.map(t => { const fin = Act.done(a.id, t.id); return { key: t.id, go: t.id, name: t.name, star: t.id === Aim.main(), note: Aim.of(t.id).text || (t.xs.length ? says(t.xs) : ''), n: t.xs.length, hue: a.hue, quiet: !t.xs.length, size: weigh([...t.xs, ...fin.slice(0, 5)]), body: (rows(inOrder(t.xs), { sort: t.id === 'none' }) || '<p class="hint">Nothing open.</p>') + doneRows(a.id + t.id, fin) }; }), ...evs, ...(ts.some(t => t.id === 'none') || !lost.length ? [] : [{ key: 'fin', name: 'Finished, no topic', hue: a.hue, quiet: true, size: 300, body: doneRows(a.id + 'none', lost) }])];
-  else { const fin = Act.done(a.id); cards = [...gs.filter(x => x[0] !== 'next').map(([k, n, xs]) => ({ key: k, go: k, name: n, n: xs.length, hue: a.hue, size: weigh(xs), body: rows(inOrder(xs)) })), ...evs, ...(fin.length ? [{ key: 'fin', name: 'Finished', hue: a.hue, quiet: true, size: 300, body: doneRows(a.id, fin) }] : [])]; }
+  } else if (ts) cards = [...ts.map(t => { const fin = Act.done(a.id, t.id); return { key: t.id, go: t.id, name: t.name, star: t.id === Aim.main(), note: Aim.of(t.id).text || (t.xs.length ? says(t.xs) : ''), n: t.xs.length, hue: a.hue, quiet: !t.xs.length, size: weigh(t.xs), body: (rows(inOrder(t.xs), { sort: t.id === 'none' }) || '<p class="hint">Nothing open.</p>') + doneRows(a.id + t.id, fin) }; }), ...evs, ...(ts.some(t => t.id === 'none') || !lost.length ? [] : [{ key: 'fin', name: 'Finished, no topic', hue: a.hue, quiet: true, size: 90, body: doneRows(a.id + 'none', lost) }])];
+  else { const fin = Act.done(a.id); cards = [...gs.filter(x => x[0] !== 'next').map(([k, n, xs]) => ({ key: k, go: k, name: n, n: xs.length, hue: a.hue, size: weigh(xs), body: rows(inOrder(xs)) })), ...evs, ...(fin.length ? [{ key: 'fin', name: 'Finished', hue: a.hue, quiet: true, size: 90, body: doneRows(a.id, fin) }] : [])]; }
   return Web((g ? 'g' : 'a') + a.id + (g?.[0] || ''), orb, cards);
 }
 
