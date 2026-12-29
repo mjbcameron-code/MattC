@@ -39,7 +39,7 @@ Object.assign(Sheet, {
     }
     const t = S.tasks[id], day = dayOf(t), n = day ? D.diff(today, day) : 0, b = (v, l, c) => choice('planDo', t.id, v, l, c), last = (t.log || []).at(-1);
     const why = [t.list, t.aside ? 'Set aside' : !day ? 'Unscheduled' : t.wait ? `Waiting on someone, due ${low(day)}` : n > 21 ? `${Math.floor(n / 7)} weeks past its date. Still real?` : `Was due ${low(day)}`].filter(Boolean).join('. ');
-    return `${head}<p class="hint">${count}${esc(why)}</p><p class="pcard">${esc(t.title)}</p>${t.to ? `<p class="why"><b>Promised to ${esc(t.to)}</b></p>` : ''}${last || t.notes ? `<p class="why">${esc(clip(last?.text || t.notes, 220))}${last?.source ? ` <small>${esc(last.source)}</small>` : ''}</p>` : ''}<div class="picks">${b('today', t.wait ? 'Chase today' : 'Today', 'solid')}${b('tomorrow', 'Tomorrow')}${b('next', 'Next week')}${t.wait ? '' : b('wait', 'Waiting on them')}${b('aside', t.aside ? 'Leave aside' : 'Set aside')}${b('done', 'Already done')}${b('bin', kind === 'clear' ? 'Drop it' : 'Delete')}</div>${field('Or pick a date', `<input id="pdate" type="date" data-c="planDate" data-id="${esc(t.id)}">`)}<footer>${b('skip', 'Skip for now')}</footer>`;
+    return `${head}<p class="hint">${count}${esc(why)}</p><p class="pcard">${esc(t.title)}</p>${t.to ? `<p class="why"><b>Promised to ${esc(t.to)}</b></p>` : ''}${last || t.notes ? `<p class="why">${esc(clip(last?.text || t.notes, 220))}${last?.source ? ` <small>${esc(last.source)}</small>` : ''}</p>` : ''}<div class="picks">${b('today', t.wait ? 'Chase today' : 'Today', 'solid')}${b('tomorrow', 'Tomorrow')}${b('next', 'Next week')}${t.wait ? '' : b('wait', 'Waiting on them')}${b('aside', t.aside ? 'Leave aside' : 'Set aside')}${b('done', 'Already done')}${b('bin', 'Bin it')}</div>${field('Or pick a date', `<input id="pdate" type="date" data-c="planDate" data-id="${esc(t.id)}">`)}<footer>${b('skip', 'Skip for now')}</footer>`;
   },
   trim({ day }) {
     const n = Object.fromEntries(Home.items().map(x => [x.id, x.n])), ts = openOn(day).filter(t => !t.wait).sort((a, b) => (n[a.id] || 0) - (n[b.id] || 0)), tmr = day === D.of() ? 'Tomorrow' : 'Next day';
@@ -61,8 +61,8 @@ const LoopActions = {
   clearMore: () => { const seen = ui.sheet.seen, ids = clearIds(seen).slice(0, BATCH); sheet('plan', { kind: 'clear', seen: [...seen, ...ids], ids, at: 0 }); },
   planDo: v => {
     const p = ui.sheet, d = D.of(), k = v.v, id = v.id, to = S.tasks[id]?.to, day = k === 'today' ? d : k === 'tomorrow' ? D.add(d, 1) : D.add(D.week(d), 7);
-    if (k === 'done') toggle(id); else if (k === 'bin') step('Task deleted', () => put('tasks', id, null)); else if (k === 'aside') step('Set aside', () => upd('tasks', id, { aside: true, date: null, due: null, time: null }));
-    else if (k === 'wait') step(`Waiting on them. It comes back ${low(day)}`, () => upd('tasks', id, { wait: true, date: day, due: null, time: null, log: logged(S.tasks[id], 'Now waiting on someone else') }));
+    if (k === 'done') toggle(id); else if (k === 'bin') binTask(id); else if (k === 'aside') step('Set aside', () => upd('tasks', id, { aside: true, date: null, due: null, time: null }));
+    else if (k === 'wait') step(`Waiting on them. It comes back ${low(day)}`, () => upd('tasks', id, { wait: true, date: day, due: null, time: null }));
     else if (k !== 'skip') { const x = /^\d/.test(k) ? k : day; move(id, x, to && x > d ? `Moved to ${low(x)}. Worth telling ${to}` : ''); }
     p.at = p.ids.indexOf(id) + 1;
   },

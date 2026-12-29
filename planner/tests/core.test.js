@@ -72,3 +72,25 @@ test('best run and share kept', () => {
   eq(H.best(h, '2026-12-27'), 3); eq(H.rate(h, '2026-12-01', '2026-12-31', '2026-12-26'), 4 / 5, 'skips and an unmarked today are left out'); eq(H.rate({ ...h, log: {} }, '2026-12-01', '2026-12-31'), null);
   eq(H.streak({ ...h, log: { '2026-12-26': 1, '2026-12-27': 0 } }, '2026-12-27'), 0, 'a no ends the run');
 });
+
+test('history: every change leaves a line, and second thoughts leave none', () => {
+  let n = 0; const id = () => 'i' + n++, at = m => new Date(Date.UTC(2026, 11, 28, 10, m)).toISOString(), t0 = { title: 'A', due: null, pri: 0, log: [], subs: [{ t: 'one', d: false }] };
+  const go = (was, o, m) => { const now = { ...was, ...o }; return { ...now, log: Core.record(was, now, at(m), id) }; };
+  const a = go(t0, { due: '2027-01-04' }, 0), b = go(a, { due: '2027-01-08' }, 2), c = go(b, { done: true }, 20), d = go(c, { done: false }, 22), e = go(d, { tags: ['doing'] }, 30), f = go(e, { subs: [{ t: 'one', d: true }], date: '2026-12-30' }, 40), g = go(f, { due: '2027-01-11', date: '2027-01-02' }, 50);
+  assert.deepEqual(b.log.map(l => l.text), ['Deadline set for 8 Jan']); assert.deepEqual(d.log.map(l => l.text), ['Deadline set for 8 Jan'], 'a slip of the finger is forgotten');
+  assert.deepEqual(g.log.map(l => l.text), ['Deadline set for 8 Jan', 'Under way', 'Planned for 30 Dec', 'Ticked off: one', 'Deadline moved from 8 Jan to 11 Jan']);
+  assert.equal(go(g, { order: 5 }, 60).log.length, 5, 'reordering is not news');
+});
+test('history: old tasks get a start and a finish', () => {
+  const s = Core.story({ at: '2026-12-01T09:00:00Z', done: true, doneAt: '2026-12-05T09:00:00Z', log: [{ at: '2026-12-03T09:00:00Z', text: 'Chased', by: 'me' }, { at: 'nonsense', text: 'x' }] });
+  assert.deepEqual(s.map(l => [l.text, !!l.done]), [['Added', false], ['Chased', false], ['Finished', true]]);
+  const c = Core.story({ done: true, doneAt: '2026-12-05T09:00:30Z', log: [{ at: '2026-12-05T09:00:00Z', text: 'You said it went out', by: 'claude' }] }); assert.deepEqual(c.map(l => [l.text, l.done]), [['You said it went out', true]]);
+});
+test('updates: only a bare "done" is acted on unasked', () => {
+  const r = x => { const { st, due, sure } = Core.reads(x, '2026-12-28'); return [st, due, sure]; };
+  assert.deepEqual(r('Done!'), ['done', '', true]); assert.deepEqual(r("It's finished"), ['done', '', true]); assert.deepEqual(r('Sent it to Jo this morning'), ['done', '', false]);
+  assert.deepEqual(r("Not done yet, isn't finished"), ['', '', false]); assert.deepEqual(r('Nearly finished'), ['', '', false]); assert.deepEqual(r('Waiting on legal, back by 8 Jan'), ['wait', '2027-01-08', false]); assert.deepEqual(r('Pushed to next week'), ['', '2027-01-04', false]); assert.deepEqual(r('Talked it through'), ['', '', false]);
+  const t = { due: '2027-01-08', subs: [{ t: 'a', d: true }, { t: 'b', d: false }] }, c = x => Core.checked(x, t, '2026-12-28');
+  assert.equal(c({ st: 'todo', due: '2027-01-08' }), null, 'no change, no fuss'); assert.equal(c({ st: 'nuke', due: '2027-02-31' }), null); assert.equal(c(null), null); assert.equal(c({ due: '2025-01-01' }), null);
+  assert.deepEqual(c({ st: 'wait', due: '2027-01-09', subs: [0, 1, 1, 9], sure: 'yes' }), { st: 'wait', due: '2027-01-09', subs: [1], sure: false, q: '' });
+});

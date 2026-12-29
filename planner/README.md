@@ -15,6 +15,7 @@ devices through a private per-person database and reads Google Calendar.
 | `js/brain.js` | What Claude's scheduled task keeps up to date, and meeting notes from Otter |
 | `js/loop.js` | The daily loop: clear-out, does today fit, close the day |
 | `js/home.js` | The landing page: mind map, focus picks, objectives, mail (Gmail and Outlook, read only) and health |
+| `js/act.js` | Actions: the map's cards, the sheet an action opens in, reading typed updates with Claude, the bin, and the Summary tab |
 | `js/habits.js` | Habits: the week on the landing page, and the week, month and year views. A day holds 1 (yes), 0 (no), 's' (skipped) or a number |
 | `js/book.js` | Notebooks: shelf, pages, ink, page curl, sounds. Words are saved in `pages`, drawings in `inks` |
 | `js/hand.js` | Turns drawn letters into a TrueType font in the browser |
@@ -23,7 +24,10 @@ devices through a private per-person database and reads Google Calendar.
 | `sync/move.py` | One-off: turned the old action board into planner tasks |
 | `js/app.js` | What each button, drag and shortcut does |
 | `css/book.css` | Habits and notebooks |
+| `css/act.css` | Map cards, action sheet, timelines and Summary |
 | `css/planner.css` | The look. Paper themes are variable blocks at the top |
+
+**History.** `put()` in `app.js` compares a task before and after every change and adds a line to its `log` (`Core.record`), so no screen has to. Lines typed by you have no `k`. Dismissed tasks move to the `bin` collection, history and all.
 
 **Adding things**
 - A Daily section: add a function to `Section` and a name to `SECTION` in `views.js`, and its key to `DEFAULTS.sections`.

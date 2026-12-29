@@ -1,9 +1,9 @@
 // Screen state, actions and events. To add a feature: a view in views.js, an action in A, done.
 const isoNow = () => new Date().toISOString();
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-const ui = { tab: 'home', map: [], day: D.of(), mode: 'plan', pview: 'week', pdate: D.of(), hspan: 'week', filter: '', list: 'overdue', note: '', nq: '', book: '', brush: '', cap: '', sheet: null, drafts: {}, quick: '', adding: false, solo: '', jn: 20, more: {}, syncAt: '', nb: { id: '', n: 0, tool: 'type', ink: 0, at: {} } };
+const ui = { tab: 'home', map: [], day: D.of(), mode: 'plan', pview: 'week', pdate: D.of(), hspan: 'week', filter: '', list: 'overdue', note: '', nq: '', book: '', brush: '', cap: '', sum: { view: 'sum', span: 'week', area: '', topic: '', n: 80 }, sheet: null, drafts: {}, quick: '', adding: false, solo: '', jn: 20, more: {}, syncAt: '', nb: { id: '', n: 0, tool: 'type', ink: 0, at: {} } };
 const $ = s => document.querySelector(s);
-const TABS = { home: HomeView, daily: Daily, planner: Planner, journal: Journal, lists: Lists, notes: Notes, habits: Habits, book: Notebook };
+const TABS = { home: HomeView, daily: Daily, planner: Planner, journal: Journal, lists: Lists, notes: Notes, habits: Habits, book: Notebook, summary: Summary };
 
 // ---------- rendering: patch the page in place, never touch the field being typed in ----------
 function morph(a, b) {
@@ -36,8 +36,8 @@ function draw() {
   Cal.st.pick = c.wxCal || '';
   if (Store.st.ready) { Cal.need(a, b, c.hideCals); Cal.need(D.of(), D.add(ui.day < D.of() ? D.of() : ui.day, 6), c.hideCals); }
   main.dataset.view = ui.tab === 'daily' && c.layout === 'desk' && ui.mode !== 'time' ? 'desk' : ui.tab;
-  const key = main.dataset.view + ui.tab + ui.mode + ui.pview + ui.day + (paged() ? ui.pdate : '') + ui.list + ui.map + ui.nb.id, moved = draw.key !== key;
-  patch(main, TABS[ui.tab]());
+  const key = main.dataset.view + ui.tab + ui.mode + ui.pview + ui.day + (paged() ? ui.pdate : '') + ui.list + ui.map + ui.nb.id + (ui.tab === 'summary' ? ui.sum.view + ui.sum.area + ui.sum.topic : ''), moved = draw.key !== key;
+  patch(main, TABS[ui.tab]()); wires();
   if (moved) { main.scrollTop = 0; draw.key = key; const r = $('#dr'); if (r) r.scrollTop = 0; const g = $('#grid'); if (g) g.scrollTop = Math.max(0, (ui.tab === 'home' || ui.day === D.of() ? nowMin() - 45 : T.min(c.from) - 30) * PX); }
   const hg = ui.tab === 'home' && $('#grid'); if (hg && !hg.seen) { hg.seen = 1; hg.scrollTop = Math.max(0, (nowMin() - 45) * PX); }
   document.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-current', x.dataset.tab === (ui.tab === 'notes' ? 'book' : ui.tab) ? 'page' : 'false'));
@@ -50,7 +50,7 @@ function draw() {
   if (ui.sheet) {
     patch($('#sheetBody'), Sheet[ui.sheet.type](ui.sheet));
     if (!dlg.open) { dlg.showModal(); dlg.scrollTop = 0; (dlg.querySelector('.big') || dlg.querySelector('#sheetBody button'))?.focus({ preventScroll: true }); }
-  } else if (dlg.open) dlg.close();
+  } else if (dlg.open) { const t = $('#toast'); if (t.parentNode === dlg) document.body.append(t); dlg.close(); }
   preview();
   try { localStorage.setItem('foolscap-ui', JSON.stringify({ mode: ui.mode, pview: ui.pview, hspan: ui.hspan, nb: { ...ui.nb, q: '' } })); } catch { }
 }
@@ -58,35 +58,36 @@ const sheet = (type, o = {}) => { ui.sheet = { type, d: {}, ...o }; $('#sheetBod
 
 // ---------- saving, with undo ----------
 const undo = []; let batch = null, toastT;
-function put(c, id, doc) { if (c === 'tasks' && doc) doc = { ...doc, edited: isoNow() }; const before = S[c][id]; if (!Store.put(c, id, doc)) return false; (batch || (undo.push([]), undo.at(-1))).push([c, id, before]); if (undo.length > 60) undo.shift(); return true; }
+function put(c, id, doc) { const before = S[c][id]; if (c === 'tasks' && doc) { const at = isoNow(); doc = { ...doc, edited: at, ...(before && { log: Core.record(before, doc, at, () => uid().slice(-6), Act.spot, Act.named) }) }; } if (!Store.put(c, id, doc)) return false; (batch || (undo.push([]), undo.at(-1))).push([c, id, before]); if (undo.length > 60) undo.shift(); return true; }
 const upd = (c, id, o) => put(c, id, { ...(S[c][id] || { id }), ...o });
 // Runs fn as one undoable step. Shows a toast with Undo when given a message.
 function step(msg, fn) { batch = []; try { fn(); } finally { const b = batch; batch = null; if (b.length) { undo.push(b); if (msg) toast(msg, true); } } }
 function undoLast() { const b = undo.pop(); if (!b) return toast('Nothing to undo'); b.reverse().forEach(([c, id, doc]) => Store.put(c, id, doc)); toast('Undone'); }
-function toast(msg, canUndo) { const t = $('#toast'); t.innerHTML = `<span>${esc(msg)}</span>${canUndo ? '<button data-a="undo">Undo</button>' : ''}`; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 5000); }
+// While a sheet is open it covers the page, so the toast moves in with it.
+function toast(msg, canUndo, more = '') { const t = $('#toast'), dlg = $('#sheet'); (dlg.open && ui.sheet ? dlg : document.body).append(t); t.innerHTML = `<span>${esc(msg)}</span>${canUndo ? '<button data-a="undo">Undo</button>' : ''}${more}`; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 5000); }
 
 const setAim = (id, o) => { const a = Aim.all(); put('meta', 'aims', { ...a, areas: { ...a.areas, [id]: { ...a.areas?.[id], ...o } } }); };
 const setCfg = o => put('meta', 'settings', { ...S.meta.settings, ...o });
 const setDay = (d, o) => put('days', d, { ...S.days[d], ...o });
 const addTask = p => put('tasks', p.id ||= uid(), { order: Date.now(), at: isoNow(), done: false, tags: [], ...p });
-// Moving a task past its deadline moves the deadline too, and says so in its history.
-const shift = (t, date) => upd('tasks', t.id, { date, aside: false, ...(date !== t.date && { time: null }), ...(t.due && t.due < date && { due: date, log: logged(t, `Moved from ${D.fmt(t.due, { day: 'numeric', month: 'short' })} to ${D.fmt(date, { day: 'numeric', month: 'short' })}`) }) });
+// Moving a task past its deadline moves the deadline too. put() writes every change into the task's history.
+const shift = (t, date) => upd('tasks', t.id, { date, aside: false, ...(date !== t.date && { time: null }), ...(t.due && t.due < date && { due: date }) });
 const move = (id, date, msg) => step(msg || 'Moved to ' + low(date), () => shift(S.tasks[id], date));
-const logged = (t, text) => [...(t.log || []), { id: uid().slice(-6), at: isoNow(), text, by: 'me' }].slice(-40);
-function toggle(id) {
-  const t = S.tasks[id]; if (!t) return;
-  step(t.done ? '' : 'Done', () => {
+const logged = (t, text, k) => [...(t.log || []), { id: uid().slice(-6), at: isoNow(), text, by: 'me', ...(k && { k }) }].slice(-500);
+const toggle = id => { const t = S.tasks[id]; if (t) step(t.done ? 'Back on the list' : 'Done', () => flip(id)); };
+// Finish or reopen a task. Call inside step().
+function flip(id) {
+    const t = S.tasks[id];
     if (t.done) { const n = S.tasks[t.nextId]; if (n && !n.done) put('tasks', n.id, null); return upd('tasks', id, { done: false, doneAt: null, nextId: null}); }
     let nextId = null;
     if (t.repeat && t.date) { // a repeat's deadline and history stay with the one you finished
       const date = Core.nextDate(t.date, t.repeat, D.of(), t.anchor), root = t.root || t.id; nextId = root + '-' + date;
       if (!S.tasks[nextId]) addTask({ ...t, id: nextId, root, date, anchor: t.anchor || +t.date.slice(8), done: false, doneAt: null, due: null, log: [], subs: (t.subs || []).map(s => ({ ...s, d: false })) });
     }
-    upd('tasks', id, { done: true, doneAt: isoNow(), nextId });
-  });
+    upd('tasks', id, { done: true, doneAt: isoNow(), nextId, ask: undefined });
 }
 const habitSet = (id, day, v) => { const h = S.habits[id], log = { ...h.log }; if (v == null) delete log[day]; else log[day] = v; step('', () => upd('habits', id, { log })); };
-const openTask = id => { const t = S.tasks[id]; if (t) sheet('task', { d: { ...t, tags: (t.tags || []).join(' '), wait: t.wait ? '1' : '', subs: (t.subs || []).map(s => (s.d ? '[x] ' : '') + s.t).join('\n') } }); };
+const openTask = id => { if (anyTask(id)) sheet('act', { id }); };
 const newTask = o => sheet('task', { isNew: true, d: { title: '', date: ui.day, tags: '', ...o } });
 const newHabit = o => sheet('habit', { isNew: true, d: { name: '', kind: 'check', period: 'day', target: 1, step: 1, c: 1, days: [], ...o } });
 const go = (tab, o = {}) => { Object.assign(ui, { tab, sheet: null }, o); if (location.hash !== '#' + tab) history.replaceState(null, '', '#' + tab); render(); };
@@ -101,8 +102,8 @@ const dayText = d => [D.fmt(d, { weekday: 'long', day: 'numeric', month: 'long' 
 
 // ---------- actions: data-a="name" on any button ----------
 const A = {
-  ...LoopActions, ...HabitActions, ...BookActions,
-  tab: v => go(v.v, v.v === 'home' ? { map: [] } : {}), mapIn: v => { ui.map = [v.v, v.id].filter(Boolean); }, priNext: v => { const p = ((S.tasks[v.id].pri || 0) + 1) % 4; step(`Priority: ${PRI[p]}`, () => upd('tasks', v.id, { pri: p })); }, mapGo: v => { ui.map = [ui.map[0], v.v]; }, mapTo: v => { ui.map = ui.map.slice(0, +v.v); }, mapList: v => go('lists', { list: '@' + (Home.areas().find(a => a.id === v.v)?.name || v.v) }),
+  ...LoopActions, ...HabitActions, ...BookActions, ...ActActions,
+  tab: v => go(v.v, v.v === 'home' ? { map: [] } : {}), mapIn: v => { ui.map = [v.v, v.id].filter(Boolean); }, mapGo: v => { ui.map = [ui.map[0], v.v]; }, mapTo: v => { ui.map = ui.map.slice(0, +v.v); }, mapList: v => go('lists', { list: '@' + (Home.areas().find(a => a.id === v.v)?.name || v.v) }),
   homeSheet: v => sheet(v.v, { d: { ...(v.v === 'health' && S.days[D.of()]?.health) } }), mailRetry: () => Mail.again(),
   notToday: v => step('Left for today', () => setDay(D.of(), { skip: [...(S.days[D.of()]?.skip || []), v.id] })), taskToday: v => move(v.id, D.of(), 'Added to today'),
   aimMain: v => { const a = Aim.all(); put('meta', 'aims', { ...a, main: a.main === v.v ? '' : v.v }); }, aimItem: v => { const a = Aim.all(); put('meta', 'aims', { ...a, items: { ...a.items, [v.id]: !a.items?.[v.id] } }); },
@@ -127,7 +128,6 @@ const A = {
   openList: v => go('lists', { list: v.v }),
   toggle: v => toggle(v.id), edit: v => openTask(v.id), tomorrow: v => move(v.id, D.add(D.of(), 1)), newOn: v => newTask({ date: v.v }),
   gridNew: (v, e) => { if (e.target.closest('.blk')) return; const m = Math.floor((e.clientY - e.target.closest('.hours').getBoundingClientRect().top) / PX / 30) * 30; newTask({ time: T.str(Math.max(0, Math.min(1410, m))), dur: 30 }); },
-  delTask: v => { step('Task deleted', () => put('tasks', v.id, null)); ui.sheet = null; },
   asideTask: v => { const t = S.tasks[v.id]; step(t.aside ? 'Back in play' : 'Set aside', () => upd('tasks', v.id, { aside: !t.aside, ...(!t.aside && { date: null, time: null }) })); ui.sheet = null; },
   suggest: () => suggestTimes(ui.day), dropDrafts: () => { ui.drafts = {}; },
   keepDrafts: () => { step('Times kept', () => Object.entries(ui.drafts).forEach(([id, m]) => S.tasks[id] && upd('tasks', id, { time: T.str(m), dur: S.tasks[id].dur || 30 }))); ui.drafts = {}; },
@@ -156,7 +156,7 @@ const F = { // forms: data-s="name"
     const { d, isNew } = ui.sheet, name = (d.name || '').trim() || 'Notebook', o = { name, cover: d.cover, band: d.band, paper: d.paper, font: d.font, ink: +d.ink || 0 }; ui.sheet = null;
     if (!isNew) return upd('books', d.id, o); const id = 'b' + uid(); put('books', id, { id, ...o, order: Date.now(), at: isoNow() }); ui.nb.id = id; ui.nb.n = 1;
   },
-  ...LoopForms,
+  ...LoopForms, ...ActForms,
   quick: () => {
     const i = $('#quick'), p = Core.parse(i.value, base()); if (!p.title) return i.focus();
     if (ui.tab === 'home' && ui.map[0] && !p.list) { const ar = Home.areas().find(x => x.id === ui.map[0]); p.list = ar?.name || ''; if (ar?.topics?.some(t => t.id === ui.map[1])) p.topic = ui.map[1]; }
@@ -166,7 +166,7 @@ const F = { // forms: data-s="name"
   task: () => {
     const d = ui.sheet.d, title = d.title.trim(); if (!title) return;
     const subs = (d.subs || '').split('\n').map(s => s.trim()).filter(Boolean).map(s => { const m = s.match(/^\[(x| )?\]\s*(.*)$/i); return { t: m ? m[2] : s, d: !!m && /x/i.test(m[1] || '') }; }).filter(s => s.t);
-    const { upd: said, ...rest } = d, was = S.tasks[d.id]; const o = { ...rest, title, due: d.due || null, to: (d.to || '').trim(), wait: !!d.wait, log: said?.trim() ? logged(was || {}, said.trim()) : was?.log || [], date: d.date || null, time: d.time || null, dur: +d.dur || null, pri: +d.pri || 0, tags: (d.tags || '').toLowerCase().split(/[\s,#]+/).filter(Boolean), list: (d.list || '').trim(), subs };
+    const was = S.tasks[d.id], o = { ...d, title, due: d.due || null, to: (d.to || '').trim(), wait: !!d.wait, log: was?.log || [], date: d.date || null, time: d.time || null, dur: +d.dur || null, pri: +d.pri || 0, tags: (d.tags || '').toLowerCase().split(/[\s,#]+/).filter(Boolean), list: (d.list || '').trim(), subs };
     if (o.date && o.date !== was?.date) o.aside = false; if (o.time && !o.date) o.date = D.of(); if (o.date && o.date !== S.tasks[o.id]?.date) o.anchor = +o.date.slice(8);
     const tp = Topics.get(o.topic); if (tp && tp.area.name !== o.list) { if (o.list && o.list !== (was?.list || ui.sheet.list0 || '')) o.topic = ''; else o.list = tp.area.name; } // the one you changed wins
     let ok; step('', () => { ok = ui.sheet.isNew ? addTask(o) : upd('tasks', d.id, o); }); if (ok) ui.sheet = null;
@@ -180,6 +180,7 @@ const F = { // forms: data-s="name"
   journal: f => { const t = f.elements.text, text = t.value.trim(), id = uid(); if (text && put('journal', id, { id, date: t.dataset.day, at: isoNow(), text })) t.value = ''; },
 };
 const C = { // committed field changes: data-c="name"
+  ...ActChanges,
   sub: (v, e) => { const subs = S.tasks[v.id].subs.map((s, i) => i === +v.i ? { ...s, d: e.checked } : s); upd('tasks', v.id, { subs }); },
   focus: (v, e) => setDay(v.day, { [v.v]: e.value.trim() }), journal: (v, e) => { const t = e.value.trim(); step(t ? '' : 'Entry deleted', () => t ? upd('journal', v.id, { text: t }) : put('journal', v.id, null)); },
   filter: (v, e) => { ui.filter = e.value; }, book: (v, e) => { ui.book = e.value; }, planDate: (v, e) => { if (/^\d{4}-/.test(e.value) && e.value > '2000') A.planDo({ id: v.id, v: e.value }); },
@@ -236,9 +237,10 @@ const paged = () => ui.tab === 'planner' || ui.tab === 'habits';
 document.addEventListener('keydown', e => {
   const typing = /INPUT|TEXTAREA|SELECT/.test(e.target.nodeName), blank = e.target.id === 'quick' && !e.target.value;
   if ((e.metaKey || e.ctrlKey) && e.key === 'z' && (!typing || blank)) { e.preventDefault(); undoLast(); return; }
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && 'enter' in e.target.dataset) { e.preventDefault(); return e.target.form.requestSubmit(); }
   if (e.target.name === 'text' && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) return e.target.form.requestSubmit();
   if (typing || ui.sheet || e.metaKey || e.ctrlKey || e.altKey) { if (e.key === 'Escape' && e.target.id === 'quick') { ui.adding = false; e.target.blur(); render(); } return; }
-  const k = { n: A.quick, '/': A.search, t: () => paged() ? A.pnow() : A.day({ v: 'today' }), p: A.planDay, c: A.clearOut, e: A.shutDay, ArrowLeft: () => ui.tab === 'book' ? A.nbPrev() : paged() ? A.pshift({ v: -1 }) : ui.tab === 'daily' && A.shift({ v: -1 }), ArrowRight: () => ui.tab === 'book' ? A.nbNext() : paged() ? A.pshift({ v: 1 }) : ui.tab === 'daily' && A.shift({ v: 1 }), 1: () => go('home', { map: [] }), 2: () => go('daily'), 3: () => go('planner'), 4: () => go('journal'), 5: () => go('lists'), 6: () => go('book'), 7: () => go('habits'), l: A.lens }[e.key];
+  const k = { n: A.quick, '/': A.search, t: () => paged() ? A.pnow() : A.day({ v: 'today' }), p: A.planDay, c: A.clearOut, e: A.shutDay, ArrowLeft: () => ui.tab === 'book' ? A.nbPrev() : paged() ? A.pshift({ v: -1 }) : ui.tab === 'daily' && A.shift({ v: -1 }), ArrowRight: () => ui.tab === 'book' ? A.nbNext() : paged() ? A.pshift({ v: 1 }) : ui.tab === 'daily' && A.shift({ v: 1 }), 1: () => go('home', { map: [] }), 2: () => go('daily'), 3: () => go('planner'), 4: () => go('journal'), 5: () => go('lists'), 6: () => go('book'), 7: () => go('habits'), 8: () => go('summary'), l: A.lens }[e.key];
   if (k) { e.preventDefault(); k(); render(); }
 });
 
@@ -305,4 +307,4 @@ const hot = window.claude?.hot;
 hot?.snapshot?.(() => { saveNote(); return { ui, quick: $('#quick').value, jn: [...document.querySelectorAll('textarea[name=text]')].map(t => [t.id, t.value]) }; });
 const boot = d => { if (d?.ui) { Object.assign(ui, d.ui); $('#quick').value = d.quick || ''; } render(); (d?.jn || []).forEach(([id, v]) => requestAnimationFrame(() => { const t = document.getElementById(id); if (t) t.value = v; })); };
 if (hot?.ready) hot.ready(boot); else boot(hot?.data);
-Store.init(render, toast); Cal.init(render); Otter.init(render); Mail.init(render); Health.init(render);
+Store.init(render, toast); Cal.init(render); Otter.init(render); Mail.init(render); Reader.init(); Health.init(render);

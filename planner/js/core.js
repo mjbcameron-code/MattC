@@ -240,6 +240,47 @@
     why.sort((a, b) => b[0] - a[0]);
     return { n: why.reduce((n, w) => n + w[0], 0), why: why.slice(0, 2).map(w => w[1]) };
   }
-  const api = { health, score, weather, D, T, H, parse, nextDate, suggest, load, columns, normEvent, slice, pad };
+  // ---------- a task's story ----------
+  const STATUS = { todo: 'To do', doing: 'Under way', wait: 'Waiting on someone', aside: 'Set aside', done: 'Done' };
+  const status = t => t.done ? 'done' : t.aside ? 'aside' : t.wait ? 'wait' : (t.tags || []).includes('doing') ? 'doing' : 'todo';
+  // The log of `now`, with a line for each thing that changed since `was`. Changing your mind within five minutes leaves one line, or none.
+  function record(was, now, at, id, place = () => '', named = k => k) {
+    const log = [...(now.log || [])], day = d => D.fmt(d, { day: 'numeric', month: 'short' });
+    const add = (k, from, to, text) => {
+      if (from === to) return; const i = log.findLastIndex(l => l.k === k && l.by === 'me' && new Date(at) - new Date(l.at) < 3e5);
+      if (i >= 0) { from = log[i].from; log.splice(i, 1); if (from === to) return; }
+      log.push({ id: id(), at, by: 'me', k, from, to, text: text(from, to) });
+    };
+    add('title', was.title || '', now.title || '', f => `Renamed from "${f}"`);
+    add('status', status(was), status(now), (f, t) => t === 'done' ? 'Finished' : f === 'done' ? `Reopened: ${STATUS[t].toLowerCase()}` : STATUS[t]);
+    if ((was.due || '') !== (now.due || '')) add('due', was.due || '', now.due || '', (f, t) => !t ? `Deadline of ${day(f)} removed` : f ? `Deadline moved from ${day(f)} to ${day(t)}` : `Deadline set for ${day(t)}`);
+    else add('date', was.date || '', now.date || '', (f, t) => t ? `Planned for ${day(t)}` : `No longer planned for ${day(f)}`);
+    add('pri', was.pri || 0, now.pri || 0, (f, t) => `Priority: ${['none', 'low', 'medium', 'high'][t]}`);
+    const p = [place(was), place(now)]; if (p[1] && (p[0] || !was.list || (was.topic || '') !== (now.topic || ''))) add('place', ...p, (f, t) => `Moved to ${named(t)}`); // a renamed area is not a move
+    for (const s of now.subs || []) { const o = (was.subs || []).find(x => x.t === s.t); if (o) add('sub:' + s.t, !!o.d, !!s.d, (f, t) => `${t ? 'Ticked off' : 'Unticked'}: ${s.t}`); }
+    return log.slice(-500);
+  }
+  // Everything known about a task, oldest first. Fills in the start and finish of tasks from before history was kept.
+  function story(t) {
+    const near = (a, b, m) => Math.abs(new Date(a) - new Date(b)) < m * 6e4, log = (t.log || []).filter(l => l.at && !isNaN(new Date(l.at))).map(l => ({ ...l, done: l.k === 'status' && l.to === 'done' }));
+    if (t.at && !log.some(l => /^(Added|Suggested)/.test(l.text) && near(l.at, t.at, 1440))) log.unshift({ id: 'new', at: t.at, by: 'me', k: 'new', text: 'Added' });
+    if (t.done && t.doneAt && !log.some(l => l.done && near(l.at, t.doneAt, 5))) { const l = log.findLast(l => l.by === 'claude' && near(l.at, t.doneAt, 5)); if (l) l.done = true; else log.push({ id: 'done', at: t.doneAt, by: 'me', k: 'status', done: true, text: 'Finished' }); }
+    return log.map((l, i) => [l, i]).sort((a, b) => new Date(a[0].at) - new Date(b[0].at) || a[1] - b[1]).map(x => x[0]);
+  }
+  // A first guess at what an update means, without asking Claude. Only a bare "done" is sure; the rest needs a yes.
+  function reads(text, today = D.of()) {
+    const s = text.trim().toLowerCase().replace(/[’]/g, "'"), sure = /^(it'?s |this is |that'?s |all )?(now )?(done|finished|completed?|sorted)( now)?[.! ]*$/.test(s);
+    const but = /\b(not|cannot|nearly|almost|half|partly|will|should|could|might|to be|once|when|until|before|if|unless|needs?|want|get|waiting)\b|n't|\?/.test(s);
+    const st = sure || (!but && /\b(done|finished|completed?|sent|submitted|signed off|closed|delivered|sorted)\b/.test(s)) ? 'done' : /\b(waiting (on|for)|chased|chasing|blocked by|over to|in their hands)\b/.test(s) ? 'wait' : !but && /\b(started|under ?way|working on|in progress)\b/.test(s) ? 'doing' : '';
+    const due = st === 'done' ? '' : parse(text, null, today).date || '';
+    return { st, due, subs: [], sure };
+  }
+  // Claude's answer about an update, checked against the task: only real changes, real dates and real sub-tasks get through.
+  function checked(r, t, today = D.of()) {
+    const st = STATUS[r?.st] && r.st !== 'aside' && r.st !== status(t) ? r.st : '', due = typeof r?.due === 'string' && /^\d{4}-\d\d-\d\d$/.test(r.due) && D.add(r.due, 0) === r.due && r.due >= today && r.due < D.add(today, 1500) && r.due !== (t.due || t.date) && st !== 'done' ? r.due : '';
+    const subs = (Array.isArray(r?.subs) ? r.subs : []).filter((i, n, a) => Number.isInteger(i) && t.subs?.[i] && !t.subs[i].d && a.indexOf(i) === n);
+    return st || due || subs.length ? { st, due, subs, sure: r.sure === true, q: typeof r.q === 'string' ? r.q.slice(0, 200) : '' } : null;
+  }
+  const api = { STATUS, status, record, story, reads, checked, health, score, weather, D, T, H, parse, nextDate, suggest, load, columns, normEvent, slice, pad };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(this);
