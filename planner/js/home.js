@@ -134,7 +134,7 @@ function HomeView() {
       ${tp ? topicRows(a, tp.xs) || '<p class="hint">Nothing open here. Use + to add the first task.</p>' : `<h2>${ps.length ? 'Start with' : 'Nothing pressing here'}</h2>${ps.length ? `<ol class="fpicks">${ps.map(pickRow).join('')}</ol>` : ''}`}${!g && cs.length ? `<details><summary>Calendars on this branch</summary><ul class="secs">${cs.map(c => `<li><label><input type="checkbox" data-c="calArea" data-v="${esc(a.id)}" data-id="${esc(c.id)}" ${Home.calsOf(a).includes(c) ? 'checked' : ''}> ${esc(c.name)}</label></li>`).join('')}</ul></details>` : ''}`;
   }
   const ph = Photo.now(), top = a ? crumbs : `<header class="htop"><h1><small>${D.fmt(today, { weekday: 'long' })}</small>${D.fmt(today, { day: 'numeric', month: 'long' })}</h1>${wxBar()}</header>`;
-  return `<article class="home ${a ? 'deep' : ''}"><section class="mapbox">${top}${map}${areas.some(r => r.topics?.length) ? KEY : ''}</section><aside>${a ? '' : todayCard()}<section class="card focus">${panel}</section></aside>${ph ? Photo.credit(ph) : ''}</article>`;
+  return `<article class="home ${a ? 'deep' : ''}"><section class="mapbox">${top}${map}${areas.some(r => r.topics?.length) ? KEY : ''}</section><aside>${a ? '' : todayCard() + habitCard()}<section class="card focus">${panel}</section></aside>${ph ? Photo.credit(ph) : ''}</article>`;
 }
 
 const healthLine = h => [h.steps && `${h.steps.toLocaleString('en-GB')} steps`, h.sleep && `${h.sleep}h sleep`, h.heart && `${h.heart} resting heart rate`, h.active && `${h.active} kcal active`].filter(Boolean).join(', ');

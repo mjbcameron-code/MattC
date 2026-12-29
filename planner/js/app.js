@@ -1,9 +1,9 @@
 // Screen state, actions and events. To add a feature: a view in views.js, an action in A, done.
 const isoNow = () => new Date().toISOString();
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-const ui = { tab: 'home', map: [], day: D.of(), mode: 'plan', pview: 'week', pdate: D.of(), hspan: 'week', filter: '', list: 'overdue', note: '', nq: '', book: '', brush: '', cap: '', sheet: null, drafts: {}, quick: '', adding: false, solo: '', jn: 20, more: {}, syncAt: '' };
+const ui = { tab: 'home', map: [], day: D.of(), mode: 'plan', pview: 'week', pdate: D.of(), hspan: 'week', filter: '', list: 'overdue', note: '', nq: '', book: '', brush: '', cap: '', sheet: null, drafts: {}, quick: '', adding: false, solo: '', jn: 20, more: {}, syncAt: '', nb: { id: '', n: 0, tool: 'type', ink: 0, at: {} } };
 const $ = s => document.querySelector(s);
-const TABS = { home: HomeView, daily: Daily, planner: Planner, journal: Journal, lists: Lists, notes: Notes };
+const TABS = { home: HomeView, daily: Daily, planner: Planner, journal: Journal, lists: Lists, notes: Notes, habits: Habits, book: Notebook };
 
 // ---------- rendering: patch the page in place, never touch the field being typed in ----------
 function morph(a, b) {
@@ -32,15 +32,15 @@ function draw() {
   if (dragging) return;
   const c = cfg(), main = $('#main'), loading = Store.st.mode === 'loading' || (!Store.st.ready && Store.st.mode === 'sync');
   document.documentElement.dataset.paper = c.paper;
-  const [a, b] = ui.tab === 'planner' && ui.pview !== 'year' ? [D.add(D.month(ui.pdate), -7), D.add(D.addMonths(D.month(ui.pdate), 1), 7)] : [D.week(ui.day, c.start), D.add(D.week(ui.day, c.start), 6)];
+  const [a, b] = (ui.tab === 'planner' && ui.pview !== 'year') ? [D.add(D.month(ui.pdate), -7), D.add(D.addMonths(D.month(ui.pdate), 1), 7)] : [D.week(ui.day, c.start), D.add(D.week(ui.day, c.start), 6)];
   Cal.st.pick = c.wxCal || '';
   if (Store.st.ready) { Cal.need(a, b, c.hideCals); Cal.need(D.of(), D.add(ui.day < D.of() ? D.of() : ui.day, 6), c.hideCals); }
   main.dataset.view = ui.tab === 'daily' && c.layout === 'desk' && ui.mode !== 'time' ? 'desk' : ui.tab;
-  const key = main.dataset.view + ui.tab + ui.mode + ui.pview + ui.day + ui.pdate + ui.list + ui.map, moved = draw.key !== key;
+  const key = main.dataset.view + ui.tab + ui.mode + ui.pview + ui.day + (paged() ? ui.pdate : '') + ui.list + ui.map + ui.nb.id, moved = draw.key !== key;
   patch(main, TABS[ui.tab]());
   if (moved) { main.scrollTop = 0; draw.key = key; const r = $('#dr'); if (r) r.scrollTop = 0; const g = $('#grid'); if (g) g.scrollTop = Math.max(0, (ui.tab === 'home' || ui.day === D.of() ? nowMin() - 45 : T.min(c.from) - 30) * PX); }
   const hg = ui.tab === 'home' && $('#grid'); if (hg && !hg.seen) { hg.seen = 1; hg.scrollTop = Math.max(0, (nowMin() - 45) * PX); }
-  document.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-current', x.dataset.tab === ui.tab ? 'page' : 'false'));
+  document.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-current', x.dataset.tab === (ui.tab === 'notes' ? 'book' : ui.tab) ? 'page' : 'false'));
   const s = $('#status'); s.textContent = Store.st.note || (loading ? 'Opening your planner…' : ''); s.hidden = !s.textContent;
   $('#composer').hidden = !ui.adding;
   const root = document.documentElement, ph = Photo.now(); root.dataset.view = ui.tab; root.toggleAttribute('data-photo', !!ph); if (ph) { root.style.setProperty('--ph', ph.h); root.style.setProperty('--pg', ph.g); }
@@ -52,7 +52,7 @@ function draw() {
     if (!dlg.open) { dlg.showModal(); dlg.scrollTop = 0; (dlg.querySelector('.big') || dlg.querySelector('#sheetBody button'))?.focus({ preventScroll: true }); }
   } else if (dlg.open) dlg.close();
   preview();
-  try { localStorage.setItem('foolscap-ui', JSON.stringify({ mode: ui.mode, pview: ui.pview, hspan: ui.hspan })); } catch { }
+  try { localStorage.setItem('foolscap-ui', JSON.stringify({ mode: ui.mode, pview: ui.pview, hspan: ui.hspan, nb: { ...ui.nb, q: '' } })); } catch { }
 }
 const sheet = (type, o = {}) => { ui.sheet = { type, d: {}, ...o }; $('#sheetBody').replaceChildren(); render(); };
 
@@ -101,7 +101,7 @@ const dayText = d => [D.fmt(d, { weekday: 'long', day: 'numeric', month: 'long' 
 
 // ---------- actions: data-a="name" on any button ----------
 const A = {
-  ...LoopActions,
+  ...LoopActions, ...HabitActions, ...BookActions,
   tab: v => go(v.v, v.v === 'home' ? { map: [] } : {}), mapIn: v => { ui.map = [v.v, v.id].filter(Boolean); }, priNext: v => { const p = ((S.tasks[v.id].pri || 0) + 1) % 4; step(`Priority: ${PRI[p]}`, () => upd('tasks', v.id, { pri: p })); }, mapGo: v => { ui.map = [ui.map[0], v.v]; }, mapTo: v => { ui.map = ui.map.slice(0, +v.v); }, mapList: v => go('lists', { list: '@' + (Home.areas().find(a => a.id === v.v)?.name || v.v) }),
   homeSheet: v => sheet(v.v, { d: { ...(v.v === 'health' && S.days[D.of()]?.health) } }), mailRetry: () => Mail.again(),
   notToday: v => step('Left for today', () => setDay(D.of(), { skip: [...(S.days[D.of()]?.skip || []), v.id] })), taskToday: v => move(v.id, D.of(), 'Added to today'),
@@ -122,7 +122,7 @@ const A = {
   hear: () => { if (!window.speechSynthesis) return toast("This device can't read aloud here"); if (speechSynthesis.speaking) return speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(dayText(ui.day).replace(/\n/g, '. ')); u.lang = 'en-GB'; speechSynthesis.speak(u); },
   copyDay: async () => { try { await navigator.clipboard.writeText(dayText(ui.day)); toast('Day copied'); } catch { toast("Couldn't reach the clipboard"); } }, day: v => { ui.drafts = {}; go('daily', { day: v.v === 'today' ? D.of() : v.v }); }, shift: v => { ui.drafts = {}; ui.day = D.add(ui.day, +v.v); },
   mode: v => { ui.mode = v.v; draw.key = ''; }, pview: v => { ui.pview = v.v; }, hspan: v => { ui.hspan = v.v; }, pnow: () => { ui.pdate = D.of(); },
-  pshift: v => { const n = +v.v, k = ui.pview === 'habits' ? ui.hspan : ui.pview; ui.pdate = k === 'week' ? D.add(ui.pdate, 7 * n) : D.addMonths(D.month(ui.pdate), k === 'year' ? 12 * n : n); },
+  pshift: v => { const n = +v.v, k = ui.tab === 'habits' ? ui.hspan : ui.pview; ui.pdate = k === 'week' ? D.add(ui.pdate, 7 * n) : D.addMonths(D.month(ui.pdate), k === 'year' ? 12 * n : n); },
   openMonth: v => { ui.pview = 'month'; ui.pdate = v.v; }, yday: v => { if (!ui.brush) A.day(v); }, brush: v => { ui.brush = ui.brush === v.v ? '' : v.v; },
   openList: v => go('lists', { list: v.v }),
   toggle: v => toggle(v.id), edit: v => openTask(v.id), tomorrow: v => move(v.id, D.add(D.of(), 1)), newOn: v => newTask({ date: v.v }),
@@ -152,6 +152,10 @@ const A = {
   },
 };
 const F = { // forms: data-s="name"
+  book: () => {
+    const { d, isNew } = ui.sheet, name = (d.name || '').trim() || 'Notebook', o = { name, cover: d.cover, band: d.band, paper: d.paper, font: d.font, ink: +d.ink || 0 }; ui.sheet = null;
+    if (!isNew) return upd('books', d.id, o); const id = 'b' + uid(); put('books', id, { id, ...o, order: Date.now(), at: isoNow() }); ui.nb.id = id; ui.nb.n = 1;
+  },
   ...LoopForms,
   quick: () => {
     const i = $('#quick'), p = Core.parse(i.value, base()); if (!p.title) return i.focus();
@@ -169,7 +173,7 @@ const F = { // forms: data-s="name"
   },
   habit: () => {
     const d = ui.sheet.d; if (!d.name.trim()) return; const id = d.id || uid(), log = S.habits[id]?.log || {}; let ok;
-    step('', () => { ok = put('habits', id, { order: Date.now(), ...d, id, log, name: d.name.trim(), target: d.kind === 'check' && d.period === 'day' ? 1 : +d.target || 1, step: +d.step || 1, limit: d.kind !== 'check' && !!d.limit, c: +d.c || 1 }); }); if (ok) ui.sheet = null;
+    step('', () => { ok = put('habits', id, { order: Date.now(), ...d, id, log, name: d.name.trim(), target: d.kind === 'check' && d.period === 'day' ? 1 : +d.target || 1, step: +d.step || 1, limit: d.kind !== 'check' && !!d.limit, c: +d.c || 1, e: (d.e || '').trim() }); }); if (ok) ui.sheet = null;
   },
   health: () => { const { d } = ui.sheet, h = {}; for (const k of ['steps', 'sleep']) if (d[k] !== '' && d[k] != null) h[k] = Math.max(0, +d[k]); if (setDay(D.of(), { health: h })) ui.sheet = null; },
   hlog: () => { const { id, day, d } = ui.sheet; habitSet(id, day, d.v === '' ? null : Math.max(0, +d.v)); ui.sheet = null; },
@@ -195,17 +199,17 @@ const C = { // committed field changes: data-c="name"
 };
 let noteT; const noteDraft = {};
 function saveNote() {
-  clearTimeout(noteT);
+  clearTimeout(noteT); savePages();
   for (const id in noteDraft) { const o = noteDraft[id]; delete noteDraft[id]; if (S.notes[id] || id.startsWith('jot-')) Store.put('notes', id, { ...(S.notes[id] || { id, title: '', book: '', tags: [] }), ...o, at: isoNow() }); }
 }
 const N = { // live typing: data-i="name"
+  ...BookInput,
   q: (v, e) => { ui.sheet.q = e.value; render(); }, nq: (v, e) => { ui.nq = e.value; render(); }, cap: (v, e) => { ui.cap = e.value; },
   jot: (v, e) => { noteDraft[v.id] = { body: e.value }; clearTimeout(noteT); noteT = setTimeout(saveNote, 700); },
-  note: (v, e, ev) => {
+  note: (v, e) => {
     const d = noteDraft[ui.note] ||= {};
     if (v.v === 'body') { // a finished line starting with [] becomes a real task
-      const re = /^[ \t]*(?:- )?\[ ?\][ \t]+(.+)\n/m, m = e.value.match(re);
-      if (m) { const p = Core.parse(m[1], null); if (p.title && addTask({ ...p, noteId: ui.note })) { const at = e.selectionStart - m[0].length; e.value = e.value.replace(re, ''); e.setSelectionRange(Math.max(m.index, at), Math.max(m.index, at)); toast('Turned into a task'); } }
+      liftTask(e, { noteId: ui.note });
     }
     d[v.v] = v.v === 'tags' ? e.value.toLowerCase().split(/[\s,#]+/).filter(Boolean) : e.value; clearTimeout(noteT); noteT = setTimeout(saveNote, 700);
   },
@@ -226,14 +230,15 @@ document.addEventListener('click', e => {
 document.addEventListener('submit', e => { const f = e.target.closest('[data-s]'); if (!f) return; e.preventDefault(); F[f.dataset.s](f); render(); });
 document.addEventListener('change', e => { const x = e.target; if (x.dataset.c) { C[x.dataset.c](x.dataset, x); render(); } if (x.dataset.d && x.nodeName === 'SELECT') { ui.sheet.d[x.dataset.d] = x.value; render(); } });
 document.addEventListener('input', e => { const x = e.target; if (x.id === 'quick') return preview(); if (x.dataset.i) N[x.dataset.i]?.(x.dataset, x, e); if (x.dataset.d && ui.sheet) ui.sheet.d[x.dataset.d] = x.value; });
-document.addEventListener('focusout', e => { if (/^(note|jot)$/.test(e.target.dataset?.i)) { saveNote(); render(); } });
+document.addEventListener('focusout', e => { if (/^(note|jot|pg)$/.test(e.target.dataset?.i)) { saveNote(); render(); } });
 $('#sheet').addEventListener('close', () => { ui.sheet = null; }); $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') { ui.sheet = null; render(); } });
+const paged = () => ui.tab === 'planner' || ui.tab === 'habits';
 document.addEventListener('keydown', e => {
   const typing = /INPUT|TEXTAREA|SELECT/.test(e.target.nodeName), blank = e.target.id === 'quick' && !e.target.value;
   if ((e.metaKey || e.ctrlKey) && e.key === 'z' && (!typing || blank)) { e.preventDefault(); undoLast(); return; }
   if (e.target.name === 'text' && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) return e.target.form.requestSubmit();
   if (typing || ui.sheet || e.metaKey || e.ctrlKey || e.altKey) { if (e.key === 'Escape' && e.target.id === 'quick') { ui.adding = false; e.target.blur(); render(); } return; }
-  const k = { n: A.quick, '/': A.search, t: () => ui.tab === 'planner' ? A.pnow() : A.day({ v: 'today' }), p: A.planDay, c: A.clearOut, e: A.shutDay, ArrowLeft: () => ui.tab === 'planner' ? A.pshift({ v: -1 }) : ui.tab === 'daily' && A.shift({ v: -1 }), ArrowRight: () => ui.tab === 'planner' ? A.pshift({ v: 1 }) : ui.tab === 'daily' && A.shift({ v: 1 }), 1: () => go('home', { map: [] }), 2: () => go('daily'), 3: () => go('planner'), 4: () => go('journal'), 5: () => go('lists'), 6: () => go('notes'), l: A.lens }[e.key];
+  const k = { n: A.quick, '/': A.search, t: () => paged() ? A.pnow() : A.day({ v: 'today' }), p: A.planDay, c: A.clearOut, e: A.shutDay, ArrowLeft: () => ui.tab === 'book' ? A.nbPrev() : paged() ? A.pshift({ v: -1 }) : ui.tab === 'daily' && A.shift({ v: -1 }), ArrowRight: () => ui.tab === 'book' ? A.nbNext() : paged() ? A.pshift({ v: 1 }) : ui.tab === 'daily' && A.shift({ v: 1 }), 1: () => go('home', { map: [] }), 2: () => go('daily'), 3: () => go('planner'), 4: () => go('journal'), 5: () => go('lists'), 6: () => go('book'), 7: () => go('habits'), l: A.lens }[e.key];
   if (k) { e.preventDefault(); k(); render(); }
 });
 
@@ -249,7 +254,7 @@ document.addEventListener('pointerdown', e => {
 });
 function paint(b) { const d = b.dataset.paint; if (dragging.seen[d]) return; dragging.seen[d] = 1; if (ui.brush === 'rub') { if (S.days[d]?.mark) setDay(d, { mark: null }); b.className = ''; } else { const i = cfg().intents.find(x => x.id === ui.brush); if (setDay(d, { mark: { i: ui.brush, cap: ui.cap.trim() } })) b.className = 'marked i' + i.c; } }
 document.addEventListener('pointermove', e => {
-  const g = dragging; if (!g) return;
+  const g = dragging; if (!g || g.nb) return;
   if (g.paint) { const b = hitAt(e.clientX, e.clientY, '[data-paint]'); if (b) paint(b); return; }
   if (g.size) { g.n = Math.max(15, Math.round((g.dur + (e.clientY - g.y) / PX) / 15) * 15); g.el.style.height = g.n * PX - 2 + 'px'; return; }
   if (!g.ghost) { if (Math.hypot(e.clientX - g.x, e.clientY - g.y) < 5) return; g.ghost = document.createElement('div'); g.ghost.className = 'ghost'; g.ghost.textContent = S.tasks[g.id].title; document.body.append(g.ghost); g.el.classList.add('lifted'); }
@@ -261,7 +266,7 @@ document.addEventListener('pointermove', e => {
 });
 const slot = (g, e, el) => Math.max(0, Math.min(1425, Math.round((e.clientY - (g.el.classList.contains('blk') ? g.dy : 0) - el.getBoundingClientRect().top) / PX / 15) * 15));
 function endDrag(e) {
-  const g = dragging; if (!g) return; dragging = null; document.querySelectorAll('.over-drop,.lifted').forEach(x => x.classList.remove('over-drop', 'lifted')); g.ghost?.remove();
+  const g = dragging; if (!g || g.nb) return; dragging = null; document.querySelectorAll('.over-drop,.lifted').forEach(x => x.classList.remove('over-drop', 'lifted')); g.ghost?.remove();
   if (g.paint) { const b = batch; batch = null; if (b.length) { undo.push(b); toast(ui.brush === 'rub' ? 'Rubbed out' : plural(b.length, 'day') + ' painted', true); } justDragged = Date.now(); return render(); }
   if (e.type === 'pointercancel') return render();
   justDragged = Date.now();
@@ -285,6 +290,7 @@ document.addEventListener('touchend', e => { if (!sw || dragging) return; const 
 
 // ---------- start ----------
 try { Object.assign(ui, JSON.parse(localStorage.getItem('foolscap-ui') || '{}')); } catch { }
+if (ui.pview === 'habits') ui.pview = 'week';
 const fromHash = () => { const h = location.hash.slice(1); if (TABS[h]) ui.tab = h; };
 fromHash(); addEventListener('hashchange', () => { fromHash(); render(); });
 let lastDay = D.of(), lastRefresh = Date.now(); // turn the page at midnight

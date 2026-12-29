@@ -1,6 +1,6 @@
 # Foolscap planner
 
-A personal dashboard and paper-style daily planner. It opens on a nature photo from somewhere in the world, with the time at the centre of a mind map, the weather, today's calendar and three suggested things to focus on. Behind it: tasks, calendar, timeline, habits, journal, notes, and a week, month and year planner.
+A personal dashboard and paper-style daily planner. It opens on a nature photo from somewhere in the world, with the time at the centre of a mind map, the weather, today's calendar and three suggested things to focus on. Behind it: tasks, calendar, timeline, habits, journal, notes, paper notebooks to type and draw in, and a week, month and year planner.
 Original code and artwork, with a workflow inspired by Finalist. No build step and no dependencies.
 
 Open `index.html` in a browser to run it. Data then lives in that browser only. Published as a claude.ai artifact, it syncs across
@@ -15,10 +15,14 @@ devices through a private per-person database and reads Google Calendar.
 | `js/brain.js` | What Claude's scheduled task keeps up to date, and meeting notes from Otter |
 | `js/loop.js` | The daily loop: clear-out, does today fit, close the day |
 | `js/home.js` | The landing page: mind map, focus picks, objectives, mail (Gmail and Outlook, read only) and health |
+| `js/habits.js` | Habits: the week on the landing page, and the week, month and year views. A day holds 1 (yes), 0 (no), 's' (skipped) or a number |
+| `js/book.js` | Notebooks: shelf, pages, ink, page curl, sounds. Words are saved in `pages`, drawings in `inks` |
+| `js/hand.js` | Turns drawn letters into a TrueType font in the browser |
 | `js/photos.js` | The landing photos: place, credit and colours |
 | `sync/weather.py` | Run by its own scheduled task, twice a day: a two-week forecast for the town in Settings |
 | `sync/move.py` | One-off: turned the old action board into planner tasks |
 | `js/app.js` | What each button, drag and shortcut does |
+| `css/book.css` | Habits and notebooks |
 | `css/planner.css` | The look. Paper themes are variable blocks at the top |
 
 **Adding things**

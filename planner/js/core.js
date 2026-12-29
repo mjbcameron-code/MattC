@@ -130,9 +130,31 @@
       for (; d >= stop; d = D.add(d, -step)) {
         if (step === 1 && (!H.due(h, d) || (h.log || {})[d] === 's')) continue;
         if (H.logged(h, d) && H.met(h, d)) n++;
-        else if (d !== now) break;
+        else if (d !== now || (h.kind === 'check' && (h.log || {})[d] === 0)) break;
       }
       return n;
+    },
+    // The longest run ever, by the same rules.
+    best(h, today = D.of()) {
+      const first = Object.keys(h.log || {}).sort()[0]; if (!first) return 0;
+      const step = h.period === 'week' ? 7 : 1; let n = 0, top = 0;
+      for (let d = step === 7 ? D.week(first) : first; d <= today; d = D.add(d, step)) {
+        if (step === 1 && (!H.due(h, d) || (h.log || {})[d] === 's')) continue;
+        if (H.logged(h, d) && H.met(h, d)) top = Math.max(top, ++n); else if (d !== today) n = 0;
+      }
+      return top;
+    },
+    // Share kept between two days, counted from the first mark. Today only counts once it is marked. Null when there is nothing to go on.
+    rate(h, from, to, today = D.of()) {
+      const first = Object.keys(h.log || {}).sort()[0]; if (!first) return null;
+      const step = h.period === 'week' ? 7 : 1, begin = step === 7 ? D.week(first) : first; let yes = 0, n = 0;
+      for (let d = step === 7 ? D.week(from) : from; d <= to && d <= today; d = D.add(d, step)) {
+        if (d < begin || (step === 1 && (!H.due(h, d) || (h.log || {})[d] === 's'))) continue;
+        const ok = H.logged(h, d) && H.met(h, d);
+        if (!ok && (step === 7 ? D.add(d, 6) >= today : d === today && !H.logged(h, d))) continue;
+        n++; yes += ok;
+      }
+      return n ? yes / n : null;
     },
   };
 

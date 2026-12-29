@@ -67,3 +67,8 @@ test('what pulls hardest', () => {
   assert.ok(n({ aimed: true }) > n({ star: true })); eq(s({ due: '2026-08-03' }).why, ['21 weeks past its date']);
   eq(s({ to: 'Priya', sees: '2026-12-29', star: true }).why, ['You see Priya tomorrow', 'Starred']); eq(n({}), 0);
 });
+test('best run and share kept', () => {
+  const h = { kind: 'check', period: 'day', target: 1, log: { '2026-12-20': 1, '2026-12-21': 1, '2026-12-22': 's', '2026-12-23': 1, '2026-12-24': 0, '2026-12-25': 1 } };
+  eq(H.best(h, '2026-12-27'), 3); eq(H.rate(h, '2026-12-01', '2026-12-31', '2026-12-26'), 4 / 5, 'skips and an unmarked today are left out'); eq(H.rate({ ...h, log: {} }, '2026-12-01', '2026-12-31'), null);
+  eq(H.streak({ ...h, log: { '2026-12-26': 1, '2026-12-27': 0 } }, '2026-12-27'), 0, 'a no ends the run');
+});
